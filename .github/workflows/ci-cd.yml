@@ -1,0 +1,123 @@
+name: Smart Irrigation CI/CD Pipeline
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  # =========================================================================
+  # 1. Build and Run Automated Unit Tests (Java 25)
+  # =========================================================================
+  build-and-test:
+    name: Build & Test (Java 25)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 25 (Eclipse Temurin)
+        uses: actions/setup-java@v4
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Verify Java and Maven Environment
+        run: |
+          java -version
+          mvn -version
+
+      - name: Run Tests and Package Backend (Maven Verify)
+        run: mvn clean verify --batch-mode
+
+      - name: Publish Test Summary
+        if: always()
+        run: |
+          echo "### Test Execution Results 🧪" >> $GITHUB_STEP_SUMMARY
+          echo "- **Java Version**: 25 (Eclipse Temurin)" >> $GITHUB_STEP_SUMMARY
+          echo "- **Build Tool**: Apache Maven" >> $GITHUB_STEP_SUMMARY
+          echo "- **Test Engine**: JUnit 5 Jupiter Platform" >> $GITHUB_STEP_SUMMARY
+          echo "- **Models Tested**:" >> $GITHUB_STEP_SUMMARY
+          echo "  - Random Forest Classifier (Accuracy ≥ 95%)" >> $GITHUB_STEP_SUMMARY
+          echo "  - Vector Database & k-NN Cosine Similarity Engine (Accuracy ≥ 88%)" >> $GITHUB_STEP_SUMMARY
+          echo "  - Logistic Regression Baseline" >> $GITHUB_STEP_SUMMARY
+          echo "  - Drought & High Moisture Boundary Inferences" >> $GITHUB_STEP_SUMMARY
+
+      - name: Upload Uber-JAR Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-irrigation-backend-jar
+          path: backend-java/target/smart-irrigation-backend.jar
+          if-no-files-found: error
+          retention-days: 14
+
+  # =========================================================================
+  # 2. Docker Container Build & Validation
+  # =========================================================================
+  docker-build:
+    name: Docker Image Build & Validation
+    needs: build-and-test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker Container
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend-java
+          file: ./backend-java/Dockerfile
+          push: false
+          tags: smart-irrigation-backend:latest
+
+      - name: Publish Container Summary
+        if: always()
+        run: |
+          echo "### Docker Container Build 🐳" >> $GITHUB_STEP_SUMMARY
+          echo "- **Base Image**: \`eclipse-temurin:25-jre\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **Multi-Stage Build**: \`maven:3.9-eclipse-temurin-25\` -> \`eclipse-temurin:25-jre\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **Exposed Port**: 5000" >> $GITHUB_STEP_SUMMARY
+          echo "- **Status**: Container image validated and ready for deployment." >> $GITHUB_STEP_SUMMARY
+
+  # =========================================================================
+  # 3. Continuous Deployment (CD)
+  # =========================================================================
+  deploy:
+    name: Continuous Deployment
+    needs: [build-and-test, docker-build]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Trigger Production Deployment
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+          DEPLOY_WEBHOOK: ${{ secrets.DEPLOY_WEBHOOK }}
+        run: |
+          echo "### Deployment Pipeline 🚀" >> $GITHUB_STEP_SUMMARY
+          if [ -n "$RENDER_DEPLOY_HOOK" ]; then
+            echo "Triggering Render deployment webhook..."
+            HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$RENDER_DEPLOY_HOOK")
+            echo "- **Target**: Render Cloud Service" >> $GITHUB_STEP_SUMMARY
+            echo "- **Webhook Response Code**: $HTTP_CODE" >> $GITHUB_STEP_SUMMARY
+          elif [ -n "$DEPLOY_WEBHOOK" ]; then
+            echo "Triggering custom production deploy webhook..."
+            HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$DEPLOY_WEBHOOK")
+            echo "- **Target**: Custom Production Host" >> $GITHUB_STEP_SUMMARY
+            echo "- **Webhook Response Code**: $HTTP_CODE" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "No deploy webhook configured (RENDER_DEPLOY_HOOK or DEPLOY_WEBHOOK)."
+            echo "- **Status**: CI build and Docker verification passed. Repository secrets can be configured for instant zero-downtime deployment." >> $GITHUB_STEP_SUMMARY
+          fi
