@@ -27,6 +27,8 @@ public class Database {
     private static final String REMOTE_URL = dotenv.get("DB_URL");
     private static final String REMOTE_USER = dotenv.get("DB_USER");
     private static final String REMOTE_PASSWORD = dotenv.get("DB_PASSWORD");
+    private static final boolean REQUIRE_REMOTE_DB = Boolean.parseBoolean(
+            System.getenv().getOrDefault("REQUIRE_REMOTE_DB", "false"));
 
     private static final String LOCAL_URL = "jdbc:h2:./smart_irrigation_local;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE";
     private static final String LOCAL_USER = "sa";
@@ -60,6 +62,9 @@ public class Database {
             }
             return DriverManager.getConnection(REMOTE_URL, REMOTE_USER, REMOTE_PASSWORD);
         } catch (SQLException e) {
+            if (REQUIRE_REMOTE_DB) {
+                throw new SQLException("Required remote database is unavailable", e);
+            }
             System.err.println("[Database] Remote database unreachable (" + e.getMessage() + "). Falling back to local embedded database.");
             useLocalFallback = true;
             activeUrl = LOCAL_URL;

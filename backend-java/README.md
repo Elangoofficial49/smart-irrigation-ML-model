@@ -43,6 +43,27 @@ smart-irrigation-system/
 The backend serves **both** the REST API and the frontend files, so once it's
 running you only need one URL: `http://localhost:5000/`.
 
+### Run two instances behind a load balancer
+
+Docker Compose can run two backend instances behind Nginx, with the public
+application URL at `http://localhost:8080/`. Each backend uses the same
+PostgreSQL database, and Nginx uses client-IP affinity because login sessions
+are stored in memory by each Java process.
+
+Set `DB_URL`, `DB_USER`, and `DB_PASSWORD` in `backend-java/.env` to a shared,
+reachable PostgreSQL database, then from `backend-java/` run:
+
+```sh
+docker compose up --build
+```
+
+The Compose setup requires these database settings and fails startup rather
+than silently using separate local H2 databases if PostgreSQL is unreachable.
+Nginx uses client-IP affinity because login sessions are stored in memory by
+each Java process. Keep database credentials private. For local development
+without Docker, the app still defaults to port `5000`; set the `PORT`
+environment variable to choose another port.
+
 ---
 
 ## 2. How the ML model works

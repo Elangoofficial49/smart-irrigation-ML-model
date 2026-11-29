@@ -8,6 +8,7 @@ import com.smartirrigation.handlers.AdminHandler;
 import com.smartirrigation.handlers.AuthHandler;
 import com.smartirrigation.handlers.ChatHandler;
 import com.smartirrigation.handlers.CropHandler;
+import com.smartirrigation.handlers.DebugVectorHandler;
 import com.smartirrigation.handlers.IrrigationHandler;
 import com.smartirrigation.handlers.SensorHandler;
 import com.smartirrigation.handlers.StaticFileHandler;
@@ -15,12 +16,13 @@ import com.smartirrigation.handlers.TtsHandler;
 import com.smartirrigation.handlers.WeatherHandler;
 import com.smartirrigation.handlers.WebhookHandler;
 import com.smartirrigation.model.IrrigationModel;
+import com.smartirrigation.model.VectorDatabase;
 import com.sun.net.httpserver.HttpServer;
 
 
 public class App {
 
-    private static final int PORT = 5000;
+    private static final int PORT = Integer.parseInt(System.getenv().getOrDefault("PORT", "5000"));
 
     public static void main(String[] args) throws Exception {
         System.out.println("Working directory: " + new File(".").getAbsolutePath());
@@ -30,6 +32,7 @@ public class App {
 
         IrrigationModel model = new IrrigationModel();
         model.train();
+        VectorDatabase vectorDatabase = model.getVectorDatabase();
 
         HttpServer server = HttpServer.create(new InetSocketAddress(PORT), 0);
         server.setExecutor(Executors.newFixedThreadPool(8));
@@ -81,6 +84,16 @@ public class App {
 
         // ---- Weather ----
         server.createContext("/api/weather", weather.get());
+
+        // ---- Debug-only vector inspection ----
+        String debugVectorsProperty = System.getProperty("DEBUG_VECTORS");
+        String debugVectorsEnvironment = System.getenv("DEBUG_VECTORS");
+        String debugVectorsSetting = debugVectorsProperty != null
+                ? debugVectorsProperty
+                : debugVectorsEnvironment;
+        if (Boolean.parseBoolean(debugVectorsSetting)) {
+            server.createContext("/debug/vectors", new DebugVectorHandler(vectorDatabase).handle());
+        }
 
         // ---- AI Assistant Voice & Chatbot ----
         server.createContext("/api/chat", chat.handle());

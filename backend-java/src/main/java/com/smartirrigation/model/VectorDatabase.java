@@ -1,5 +1,9 @@
 package com.smartirrigation.model;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -7,6 +11,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -42,11 +47,19 @@ public class VectorDatabase {
 
         public VectorEntry(int id, double[] rawValues, double[] normalizedVector, int label, String archetype, String description) {
             this.id = id;
-            this.rawValues = rawValues.clone();
-            this.normalizedVector = normalizedVector.clone();
+            this.rawValues = rawValues != null ? rawValues.clone() : new double[0];
+            this.normalizedVector = normalizedVector != null ? normalizedVector.clone() : new double[0];
             this.label = label;
             this.archetype = archetype;
             this.description = description;
+        }
+
+        /** Returns a compact entry summary without exposing the full embedding. */
+        @Override
+        public String toString() {
+            return "VectorEntry{id=" + id
+                    + ", description=" + (description != null ? "\"" + description + "\"" : "null")
+                    + ", dimension=" + normalizedVector.length + "}";
         }
 
         public String toJson() {
@@ -55,10 +68,10 @@ public class VectorDatabase {
                     .put("label", label == 1 ? "IRRIGATE" : "HOLD")
                     .put("archetype", archetype)
                     .put("description", description)
-                    .put("soil_moisture", Math.round(rawValues[0] * 10.0) / 10.0)
-                    .put("temperature", Math.round(rawValues[1] * 10.0) / 10.0)
-                    .put("humidity", Math.round(rawValues[2] * 10.0) / 10.0)
-                    .put("rainfall_prob", Math.round(rawValues[3] * 10.0) / 10.0)
+                    .put("soil_moisture", rawValues.length > 0 ? Double.valueOf(Math.round(rawValues[0] * 10.0) / 10.0) : null)
+                    .put("temperature", rawValues.length > 1 ? Double.valueOf(Math.round(rawValues[1] * 10.0) / 10.0) : null)
+                    .put("humidity", rawValues.length > 2 ? Double.valueOf(Math.round(rawValues[2] * 10.0) / 10.0) : null)
+                    .put("rainfall_prob", rawValues.length > 3 ? Double.valueOf(Math.round(rawValues[3] * 10.0) / 10.0) : null)
                     .build();
         }
     }
@@ -206,7 +219,10 @@ public class VectorDatabase {
     /**
      * Performs k-Nearest Neighbors vector similarity search using Cosine Similarity.
      */
-    public List<SearchResult> search(double[] rawQuery, int k) {
+    public synchronized List<SearchResult> search(double[] rawQuery, int k) {
+        if (rawQuery == null) {
+            return Collections.emptyList();
+        }
         double[] queryNorm = normalizeVector(rawQuery);
         List<SearchResult> results = new ArrayList<>(entries.size());
 
@@ -218,7 +234,7 @@ public class VectorDatabase {
 
         results.sort(Comparator.comparingDouble((SearchResult r) -> r.similarity).reversed());
 
-        int limit = Math.min(k, results.size());
+        int limit = k <= 0 ? 0 : Math.min(k, results.size());
         return results.subList(0, limit);
     }
 
@@ -319,11 +335,90 @@ public class VectorDatabase {
         }
     }
 
-    public int size() {
+    /** Prints the stored entry count and a compact preview containing only the first five vector values. */
+    public synchronized void printAll() {
+        System.out.println("VectorDatabase total count: " + entries.size());
+        for (VectorEntry entry : entries) {
+            System.out.print("  id=" + entry.id
+                    + ", description=" + (entry.description != null ? "\"" + entry.description + "\"" : "null")
+                    + ", dimension=" + entry.normalizedVector.length
+                    + ", first_5_values=[");
+            int previewLength = Math.min(5, entry.normalizedVector.length);
+            for (int i = 0; i < previewLength; i++) {
+                if (i > 0) System.out.print(", ");
+                System.out.printf(Locale.ROOT, "%.4f", entry.normalizedVector[i]);
+            }
+            System.out.println("]");
+        }
+    }
+
+    /** Returns an immutable snapshot containing all currently stored vector entries. */
+    public synchronized List<VectorEntry> getAll() {
+        return Collections.unmodifiableList(new ArrayList<>(entries));
+    }
+
+    /**
+     * Writes every entry as pretty-printed JSON with the entry id, description, and full normalized vector.
+     *
+     * @param filePath destination path
+     * @throws IOException if the file cannot be written
+     */
+    public synchronized void exportToJson(String filePath) throws IOException {
+        if (filePath == null || filePath.isBlank()) {
+            throw new IOException("Export file path must not be null or blank");
+        }
+
+        StringBuilder json = new StringBuilder("[");
+        for (int i = 0; i < entries.size(); i++) {
+            VectorEntry entry = entries.get(i);
+            if (i > 0) json.append(",");
+            json.append(System.lineSeparator()).append("  {")
+                    .append(System.lineSeparator()).append("    \"id\": ").append(entry.id).append(",")
+                    .append(System.lineSeparator()).append("    \"description\": ");
+            if (entry.description == null) {
+                json.append("null");
+            } else {
+                json.append("\"").append(escapeJson(entry.description)).append("\"");
+            }
+            json.append(",").append(System.lineSeparator()).append("    \"vector\": [");
+            for (int j = 0; j < entry.normalizedVector.length; j++) {
+                if (j > 0) json.append(", ");
+                json.append(String.format(Locale.ROOT, "%.10f", entry.normalizedVector[j]));
+            }
+            json.append("]").append(System.lineSeparator()).append("  }");
+        }
+        if (!entries.isEmpty()) json.append(System.lineSeparator());
+        json.append("]");
+        Files.writeString(Path.of(filePath), json.toString(), StandardCharsets.UTF_8);
+    }
+
+    private static String escapeJson(String value) {
+        StringBuilder escaped = new StringBuilder();
+        for (char c : value.toCharArray()) {
+            switch (c) {
+                case '"': escaped.append("\\\""); break;
+                case '\\': escaped.append("\\\\"); break;
+                case '\n': escaped.append("\\n"); break;
+                case '\r': escaped.append("\\r"); break;
+                case '\t': escaped.append("\\t"); break;
+                case '\b': escaped.append("\\b"); break;
+                case '\f': escaped.append("\\f"); break;
+                default:
+                    if (c < 0x20) {
+                        escaped.append(String.format(Locale.ROOT, "\\u%04x", (int) c));
+                    } else {
+                        escaped.append(c);
+                    }
+            }
+        }
+        return escaped.toString();
+    }
+
+    public synchronized int size() {
         return entries.size();
     }
 
-    public List<ArchetypeCentroid> getArchetypes() {
+    public synchronized List<ArchetypeCentroid> getArchetypes() {
         return archetypes;
     }
 

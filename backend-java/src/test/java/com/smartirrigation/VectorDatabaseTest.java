@@ -1,10 +1,14 @@
 package com.smartirrigation;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -74,5 +78,40 @@ class VectorDatabaseTest {
         assertNotNull(match.archetype);
         assertFalse(match.archetype.name.isBlank());
         assertTrue(match.similarity > 0.8, "Drought query must closely match an archetype centroid");
+    }
+
+    @Test
+    void testPrintGetExportAndKnnResults() throws Exception {
+        double[][] x = {
+            TrainingData.features(15.0, 35.0, 30.0, 5.0),
+            TrainingData.features(50.0, 25.0, 65.0, 10.0),
+            TrainingData.features(75.0, 22.0, 85.0, 60.0)
+        };
+        int[] y = {1, 0, 0};
+        vectorDb.indexDataset(x, y);
+
+        vectorDb.printAll();
+        assertEquals(3, vectorDb.getAll().size());
+        assertThrows(UnsupportedOperationException.class, () -> vectorDb.getAll().clear());
+
+        VectorDatabase.VectorEntry nullMetadata = new VectorDatabase.VectorEntry(
+                99, new double[]{1.0}, new double[]{0.5}, 0, "TEST", null);
+        assertTrue(nullMetadata.toString().contains("description=null"));
+        assertFalse(nullMetadata.toString().contains("0.5"));
+
+        double[] query = TrainingData.features(16.0, 34.0, 32.0, 6.0);
+        List<VectorDatabase.SearchResult> results = vectorDb.search(query, 3);
+        for (VectorDatabase.SearchResult result : results) {
+            System.out.printf(java.util.Locale.ROOT, "score=%.4f text=%s%n",
+                    result.similarity, result.entry.description);
+        }
+
+        Path exportPath = Files.createTempFile("vector-database-", ".json");
+        vectorDb.exportToJson(exportPath.toString());
+        String json = Files.readString(exportPath, StandardCharsets.UTF_8);
+        assertTrue(json.contains("\"id\":"));
+        assertTrue(json.contains("\"description\":"));
+        assertTrue(json.contains("\"vector\":"));
+        Files.deleteIfExists(exportPath);
     }
 }
