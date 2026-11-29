@@ -243,6 +243,14 @@ function buildSvgGauge(confidencePct) {
   const cy = 85;
   const r = 62;
 
+  // Colour zones: < 65% = borderline (amber), 65-84% = moderate (teal), >= 85% = high (green)
+  const arcColor = pct >= 85 ? "#0F8A4B" : pct >= 65 ? "#0D7E8C" : "#D97706";
+  const knobColor = arcColor;
+
+  // Zone label shown below percentage
+  const zoneLabel = pct >= 85 ? "High Certainty" : pct >= 65 ? "Moderate" : "Borderline Zone";
+  const zoneLabelColor = pct >= 85 ? "var(--green)" : pct >= 65 ? "#0D7E8C" : "#D97706";
+
   // Radial tick marks around 180-degree semicircle (PI to 0)
   const numTicks = 24;
   let ticksSvg = "";
@@ -273,21 +281,21 @@ function buildSvgGauge(confidencePct) {
     ? `M ${startX} ${startY} A ${r} ${r} 0 ${largeArcFlag} 1 ${endX.toFixed(1)} ${endY.toFixed(1)}`
     : "";
 
-  // End knob (round white knob with green ring)
+  // End knob (round white knob with coloured ring)
   const knobSvg = (pct > 0)
-    ? `<circle cx="${endX.toFixed(1)}" cy="${endY.toFixed(1)}" r="4.5" fill="#FFFFFF" stroke="#0F8A4B" stroke-width="2.5" />`
+    ? `<circle cx="${endX.toFixed(1)}" cy="${endY.toFixed(1)}" r="4.5" fill="#FFFFFF" stroke="${knobColor}" stroke-width="2.5" />`
     : "";
 
   container.innerHTML = `
     <svg viewBox="0 0 180 95" width="100%" height="100%">
       ${ticksSvg}
       <path d="${trackPath}" fill="none" stroke="#EDEDED" stroke-width="7" stroke-linecap="round" />
-      <path d="${valuePath}" fill="none" stroke="#0F8A4B" stroke-width="7" stroke-linecap="round" />
+      <path d="${valuePath}" fill="none" stroke="${arcColor}" stroke-width="7" stroke-linecap="round" />
       ${knobSvg}
     </svg>
     <div class="gauge-center-text">
-      <div class="gauge-center-num" id="gaugeScore">${pct}%</div>
-      <div class="gauge-center-label">Confidence</div>
+      <div class="gauge-center-num" id="gaugeScore" style="color:${zoneLabelColor};">${pct}%</div>
+      <div class="gauge-center-label">${zoneLabel}</div>
     </div>
   `;
 }
@@ -831,7 +839,7 @@ async function loadDashboard() {
     if (quickBar) quickBar.style.width = confidencePct + "%";
 
     const quickScore = document.getElementById("quickMlScore");
-    if (quickScore) quickScore.textContent = `Model Confidence ${confidencePct}%`;
+    if (quickScore) quickScore.textContent = `Decision Confidence ${confidencePct}%`;
   } catch (e) {
     buildSvgGauge(97);
   }
@@ -920,15 +928,21 @@ async function quickPredict() {
     if (bar) bar.style.width = pct + "%";
 
     const score = document.getElementById("quickMlScore");
-    if (score) score.textContent = `Model Confidence ${pct}%`;
+    if (score) score.textContent = `Decision Confidence ${pct}%`;
 
     buildSvgGauge(pct);
 
     const explanation = document.getElementById("aiDecisionExplanation");
     if (explanation) {
-      explanation.innerHTML = isON
-        ? `<strong>Irrigation advised.</strong> Random Forest detected soil moisture deficit relative to ambient vapor demand.`
-        : `<strong>Hold irrigation.</strong> Root-zone hydration is sufficient; evapotranspiration rate is within balanced horizon.`;
+      if (pct < 65) {
+        explanation.innerHTML = isON
+          ? `<strong>Borderline — Irrigation advised.</strong> Soil moisture (${res.based_on ? res.based_on.soil_moisture + "%" : "near threshold"}) is marginally below trigger. Random Forest is split across trees (${pct}% confidence). Consider running a manual check before actuation.`
+          : `<strong>Borderline — Hold irrigation.</strong> Conditions are near the decision boundary. Random Forest is split across trees (${pct}% confidence). Monitor soil moisture before next cycle.`;
+      } else {
+        explanation.innerHTML = isON
+          ? `<strong>Irrigation advised.</strong> Random Forest detected soil moisture deficit relative to ambient vapor demand.`
+          : `<strong>Hold irrigation.</strong> Root-zone hydration is sufficient; evapotranspiration rate is within balanced horizon.`;
+      }
     }
 
     if (typeof showToast === "function") {
