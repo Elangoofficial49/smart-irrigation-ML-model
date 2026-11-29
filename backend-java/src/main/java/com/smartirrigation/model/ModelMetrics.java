@@ -102,7 +102,7 @@ public final class ModelMetrics {
     }
 
     public String toTableRow() {
-        return String.format(Locale.ROOT, "  %-20s %8.2f%% %9.3f %7.3f %6.3f %8.3f %8d ms",
+        return String.format(Locale.ROOT, "  %-36s %8.2f%% %9.3f %7.3f %6.3f %8.3f %8d ms",
                 model, accuracy * 100, precision, recall, f1, rocAuc, trainMillis);
     }
 

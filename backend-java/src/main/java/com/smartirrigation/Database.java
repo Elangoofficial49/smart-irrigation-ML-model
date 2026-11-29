@@ -190,6 +190,18 @@ public class Database {
                 }
             }
 
+            st.execute("""
+                CREATE TABLE IF NOT EXISTS vector_patterns (
+                    id SERIAL PRIMARY KEY,
+                    archetype VARCHAR(64) NOT NULL,
+                    vector_data TEXT NOT NULL,
+                    label INT NOT NULL,
+                    confidence DOUBLE PRECISION,
+                    description TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """);
+
             // Seed default admin and sensor simulation if empty
             seedDefaultsIfEmpty(conn);
 

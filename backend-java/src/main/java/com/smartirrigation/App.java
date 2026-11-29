@@ -73,6 +73,7 @@ public class App {
         server.createContext("/api/irrigation/status", irrigation.status());
         server.createContext("/api/irrigation/history", irrigation.history());
         server.createContext("/api/irrigation/model", irrigation.modelInfo());
+        server.createContext("/api/irrigation/vector-search", irrigation.vectorSearch());
 
         // ---- Crops ----
         server.createContext("/api/crops/", crops.item());   // /api/crops/{id}  (DELETE)

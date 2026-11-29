@@ -33,10 +33,12 @@ public class IrrigationModel {
     private final LogisticRegressionModel baseline = new LogisticRegressionModel();
     private final RandomForestModel forest =
             new RandomForestModel(RF_TREES, RF_MAX_DEPTH, RF_MIN_SAMPLES_LEAF, RF_MTRY, SEED);
+    private final VectorSearchModel vectorModel = new VectorSearchModel(15);
 
     private Classifier active;
     private ModelMetrics baselineMetrics;
     private ModelMetrics forestMetrics;
+    private ModelMetrics vectorMetrics;
     private int trainSize;
     private int testSize;
 
@@ -52,6 +54,7 @@ public class IrrigationModel {
         TrainingData.exportCsv(new java.io.File("public/training_dataset.csv"), train, test);
 
         baselineMetrics = fitAndEvaluate(baseline, train, test);
+        vectorMetrics = fitAndEvaluate(vectorModel, train, test);
         forestMetrics = fitAndEvaluate(forest, train, test);
         active = forest;
 
@@ -97,6 +100,14 @@ public class IrrigationModel {
         return m == null ? 0 : m.accuracy * 100.0;
     }
 
+    public VectorDatabase getVectorDatabase() {
+        return vectorModel.getVectorDatabase();
+    }
+
+    public ModelMetrics getVectorMetrics() {
+        return vectorMetrics;
+    }
+
     /** Full model card as JSON for the /api/irrigation/model endpoint. */
     public String modelInfoJson() {
         double[] importance = forest.getFeatureImportance();
@@ -111,6 +122,7 @@ public class IrrigationModel {
                 .put("train_samples", trainSize)
                 .put("test_samples", testSize)
                 .put("split", "shuffled 80/20 hold-out")
+                .put("vector_patterns_indexed", vectorModel.getVectorDatabase().size())
                 .build();
 
         String hyperparamsJson = Json.obj()
@@ -118,9 +130,10 @@ public class IrrigationModel {
                 .put("max_depth", RF_MAX_DEPTH)
                 .put("min_samples_leaf", RF_MIN_SAMPLES_LEAF)
                 .put("features_per_split", RF_MTRY)
+                .put("vector_k_neighbors", vectorModel.getK())
                 .build();
 
-        String modelsJson = "[" + forestMetrics.toJson() + "," + baselineMetrics.toJson() + "]";
+        String modelsJson = "[" + forestMetrics.toJson() + "," + vectorMetrics.toJson() + "," + baselineMetrics.toJson() + "]";
 
         return Json.obj()
                 .put("active_model", getActiveModelName())
@@ -136,8 +149,9 @@ public class IrrigationModel {
         System.out.printf(Locale.ROOT, "[IrrigationModel] Dataset: %d samples (%.1f%% irrigate) -> train %d / test %d%n",
                 data.size(), 100.0 * data.positives() / data.size(), train.size(), test.size());
         System.out.println("[IrrigationModel] Hold-out test results:");
-        System.out.println("  Model                Accuracy Precision  Recall     F1  ROC-AUC    Train");
+        System.out.println("  Model                                Accuracy Precision  Recall     F1  ROC-AUC    Train");
         System.out.println(forestMetrics.toTableRow());
+        System.out.println(vectorMetrics.toTableRow());
         System.out.println(baselineMetrics.toTableRow());
 
         double[] importance = forest.getFeatureImportance();
