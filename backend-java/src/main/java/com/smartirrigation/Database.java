@@ -37,7 +37,6 @@ public class Database {
     private static final String LOCAL_PASSWORD = "";
 
     private static boolean useLocalFallback = false;
-    private static String activeUrl = REMOTE_URL;
 
     static {
         System.out.println("[Database] Remote DB_URL configured: " + (REMOTE_URL != null && !REMOTE_URL.isBlank() ? "yes" : "no"));
@@ -54,7 +53,6 @@ public class Database {
     public static Connection getConnection() throws SQLException {
         if (forceLocalDb() || useLocalFallback) {
             useLocalFallback = true;
-            activeUrl = localUrl();
             return DriverManager.getConnection(localUrl(), LOCAL_USER, LOCAL_PASSWORD);
         }
         try {
@@ -68,7 +66,6 @@ public class Database {
             }
             System.err.println("[Database] Remote database unreachable. Falling back to local embedded database.");
             useLocalFallback = true;
-            activeUrl = localUrl();
             return DriverManager.getConnection(localUrl(), LOCAL_USER, LOCAL_PASSWORD);
         }
     }
