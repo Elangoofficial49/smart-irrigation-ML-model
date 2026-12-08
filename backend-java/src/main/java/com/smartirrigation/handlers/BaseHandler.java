@@ -1,6 +1,7 @@
 package com.smartirrigation.handlers;
 
 import com.smartirrigation.SessionManager;
+import com.smartirrigation.util.Json;
 import com.sun.net.httpserver.HttpExchange;
 
 import java.io.ByteArrayOutputStream;
@@ -66,21 +67,31 @@ public abstract class BaseHandler {
     /** Checks whether the authenticated user has administrative privileges. */
     protected boolean isAdmin(HttpExchange exchange) {
         String role = currentUserRole(exchange);
-        if ("admin".equalsIgnoreCase(role)) return true;
-        String user = currentUser(exchange);
-        return "elango_admin".equalsIgnoreCase(user);
+        return role != null && "admin".equalsIgnoreCase(role);
     }
 
-    /** Extracts client remote IP address (respecting X-Forwarded-For if behind a proxy). */
+    /**
+     * Client address used for rate limits and audit logs.
+     * X-Forwarded-For is honored only when TRUST_PROXY=true (set behind nginx).
+     */
     protected String clientIp(HttpExchange exchange) {
-        String xff = exchange.getRequestHeaders().getFirst("X-Forwarded-For");
-        if (xff != null && !xff.isBlank()) {
-            return xff.split(",")[0].trim();
+        boolean trustProxy = Boolean.parseBoolean(System.getenv().getOrDefault("TRUST_PROXY", "false"))
+                || Boolean.parseBoolean(System.getProperty("smartirrigation.trustProxy", "false"));
+        if (trustProxy) {
+            String xff = exchange.getRequestHeaders().getFirst("X-Forwarded-For");
+            if (xff != null && !xff.isBlank()) {
+                return xff.split(",")[0].trim();
+            }
         }
         if (exchange.getRemoteAddress() != null && exchange.getRemoteAddress().getAddress() != null) {
             return exchange.getRemoteAddress().getAddress().getHostAddress();
         }
         return "127.0.0.1";
+    }
+
+    protected void sendServerError(HttpExchange exchange, Exception e) throws IOException {
+        System.err.println("[API] " + e.getClass().getSimpleName());
+        sendJson(exchange, 500, Json.obj().put("error", "Server error").build());
     }
 
     /** Logs an audit event recording who opened/accessed or modified each record. */

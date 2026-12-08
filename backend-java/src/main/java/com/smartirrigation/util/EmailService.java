@@ -56,14 +56,8 @@ public class EmailService {
 
         // Check if SMTP is configured
         if (host == null || host.isBlank() || user == null || user.isBlank() || password == null || password.isBlank()) {
-            System.out.println("==================================================================");
-            System.out.println("[DEV MODE] SMTP not configured in .env. Password Reset OTP Details:");
-            System.out.println("  Recipient : " + recipientEmail);
-            System.out.println("  OTP Code  : " + otpCode);
-            System.out.println("  Expires In: 10 minutes");
-            System.out.println("  (To enable real inbox delivery, add SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD in .env)");
-            System.out.println("==================================================================");
-            return new EmailResult(true, true, "Dev mode: SMTP not configured in .env. OTP displayed in console.");
+            System.err.println("[Email] SMTP is not configured. Password reset email was not sent.");
+            return new EmailResult(false, true, "SMTP not configured");
         }
 
         try {

@@ -26,9 +26,14 @@ public class AuthHandler extends BaseHandler {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[A-Za-z0-9+_.-]+@(.+)$");
 
-    // Rate Limiting for Sign-up: max 5 registrations per IP per hour
     private static final int MAX_SIGNUPS_PER_HOUR = 5;
+    private static final int MAX_RESET_REQUESTS_PER_HOUR = 5;
+    private static final long ONE_HOUR_MS = 3_600_000L;
+    private static final long FIFTEEN_MINUTES_MS = 900_000L;
     private static final Map<String, LongList> signupTracker = new ConcurrentHashMap<>();
+    private static final Map<String, LongList> loginFailures = new ConcurrentHashMap<>();
+    private static final Map<String, LongList> resetRequests = new ConcurrentHashMap<>();
+    private static final Map<String, LongList> otpAttempts = new ConcurrentHashMap<>();
 
     private static class LongList {
         private final java.util.List<Long> timestamps = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -40,6 +45,29 @@ public class AuthHandler extends BaseHandler {
             }
             timestamps.add(now);
             return true;
+        }
+
+        public synchronized boolean blocked(long now, long windowMs, int max) {
+            timestamps.removeIf(t -> now - t > windowMs);
+            return timestamps.size() >= max;
+        }
+
+        public synchronized void hit(long now) {
+            timestamps.add(now);
+        }
+
+        public synchronized void clear() {
+            timestamps.clear();
+        }
+    }
+
+    private static int configuredLimit(String property, int fallback) {
+        String value = System.getProperty(property);
+        if (value == null || value.isBlank()) return fallback;
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (NumberFormatException e) {
+            return fallback;
         }
     }
 
@@ -103,8 +131,7 @@ public class AuthHandler extends BaseHandler {
         String ip = clientIp(exchange);
         LongList tracker = signupTracker.computeIfAbsent(ip, k -> new LongList());
         long now = System.currentTimeMillis();
-        long windowOneHourMs = 3600000L;
-        if (!tracker.allow(now, windowOneHourMs, MAX_SIGNUPS_PER_HOUR)) {
+        if (!tracker.allow(now, ONE_HOUR_MS, MAX_SIGNUPS_PER_HOUR)) {
             sendJson(exchange, 429, Json.obj().put("error", "Too many accounts created from this IP address. Please try again in an hour.").build());
             return;
         }
@@ -131,12 +158,9 @@ public class AuthHandler extends BaseHandler {
             sendJson(exchange, 400, Json.obj().put("error", "A valid email address is required (max 100 chars)").build());
             return;
         }
-        if (password.length() < 4) {
-            sendJson(exchange, 400, Json.obj().put("error", "Password must be at least 4 characters").build());
-            return;
-        }
-        if (password.length() > 128) {
-            sendJson(exchange, 400, Json.obj().put("error", "Password is too long (maximum 128 characters)").build());
+        String passwordError = Database.passwordPolicyError(password);
+        if (passwordError != null) {
+            sendJson(exchange, 400, Json.obj().put("error", passwordError).build());
             return;
         }
 
@@ -168,15 +192,14 @@ public class AuthHandler extends BaseHandler {
                 }
             }
 
-            String salt = Database.randomSalt();
-            String hash = Database.hashPassword(password, salt);
+            String hash = Database.hashPassword(password);
 
             try (PreparedStatement ps = conn.prepareStatement(
                     "INSERT INTO users (username, email, password_hash, salt, role) VALUES (?, ?, ?, ?, ?)")) {
                 ps.setString(1, username);
                 ps.setString(2, email);
                 ps.setString(3, hash);
-                ps.setString(4, salt);
+                ps.setString(4, "");
                 ps.setString(5, assignedRole);
                 ps.executeUpdate();
                 logAccess(username, "user", username, "SIGNUP", exchange);
@@ -190,7 +213,7 @@ public class AuthHandler extends BaseHandler {
             if (msg.toLowerCase().contains("unique") || msg.contains("idx_users_email")) {
                 sendJson(exchange, 409, Json.obj().put("error", "Username or email already exists").build());
             } else {
-                sendJson(exchange, 500, Json.obj().put("error", "Server error: " + e.getMessage()).build());
+                sendServerError(exchange, e);
             }
         }
     }
@@ -205,6 +228,14 @@ public class AuthHandler extends BaseHandler {
         Map<String, String> body = Json.parseFlat(readBody(exchange));
         String identifier = body.getOrDefault("username", "").trim();
         String password = body.getOrDefault("password", "");
+        String loginKey = clientIp(exchange) + "|" + identifier.toLowerCase();
+        LongList failures = loginFailures.computeIfAbsent(loginKey, k -> new LongList());
+        long now = System.currentTimeMillis();
+        int maxAttempts = configuredLimit("smartirrigation.maxLoginAttempts", 10);
+        if (failures.blocked(now, FIFTEEN_MINUTES_MS, maxAttempts)) {
+            sendJson(exchange, 429, Json.obj().put("error", "Too many login attempts. Try again in 15 minutes.").build());
+            return;
+        }
 
         try (Connection conn = Database.connect();
              PreparedStatement ps = conn.prepareStatement(
@@ -213,6 +244,8 @@ public class AuthHandler extends BaseHandler {
             ps.setString(2, identifier.toLowerCase());
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
+                    Database.consumePasswordCheckTime(password);
+                    failures.hit(now);
                     sendJson(exchange, 401, Json.obj().put("error", "Invalid credentials").build());
                     return;
                 }
@@ -221,16 +254,26 @@ public class AuthHandler extends BaseHandler {
                 String salt = rs.getString("salt");
                 String role = rs.getString("role");
                 if (role == null || role.isBlank()) {
-                    role = "elango_admin".equalsIgnoreCase(resolvedUsername) ? "admin" : "operator";
+                    role = "operator";
                 }
 
-                String attemptHash = Database.hashPassword(password, salt);
-
-                if (!attemptHash.equals(storedHash)) {
+                if (!Database.verifyPassword(password, salt, storedHash)) {
+                    failures.hit(now);
                     sendJson(exchange, 401, Json.obj().put("error", "Invalid credentials").build());
                     return;
                 }
 
+                if (Database.isLegacyHash(storedHash)) {
+                    try (PreparedStatement upgrade = conn.prepareStatement(
+                            "UPDATE users SET password_hash = ?, salt = ? WHERE username = ?")) {
+                        upgrade.setString(1, Database.hashPassword(password));
+                        upgrade.setString(2, "");
+                        upgrade.setString(3, resolvedUsername);
+                        upgrade.executeUpdate();
+                    }
+                }
+
+                failures.clear();
                 String token = SessionManager.createSession(resolvedUsername, role);
                 logAccess(resolvedUsername, "user", resolvedUsername, "LOGIN", exchange);
 
@@ -242,7 +285,7 @@ public class AuthHandler extends BaseHandler {
                         .build());
             }
         } catch (SQLException e) {
-            sendJson(exchange, 500, Json.obj().put("error", "Server error: " + e.getMessage()).build());
+            sendServerError(exchange, e);
         }
     }
 
@@ -265,12 +308,19 @@ public class AuthHandler extends BaseHandler {
         String email = body.getOrDefault("email", "").trim().toLowerCase();
 
         if (email.isEmpty() || !EMAIL_PATTERN.matcher(email).matches()) {
-            sendJson(exchange, 400, Json.obj().put("error", "Please provide a valid registered email address").build());
+            sendJson(exchange, 400, Json.obj().put("error", "Please provide a valid email address").build());
+            return;
+        }
+
+        String resetKey = clientIp(exchange);
+        LongList resets = resetRequests.computeIfAbsent(resetKey, k -> new LongList());
+        long now = System.currentTimeMillis();
+        if (!resets.allow(now, ONE_HOUR_MS, MAX_RESET_REQUESTS_PER_HOUR)) {
+            sendJson(exchange, 429, Json.obj().put("error", "Too many reset requests. Try again in an hour.").build());
             return;
         }
 
         try (Connection conn = Database.connect()) {
-            // 1. Check if user with this email exists
             boolean userExists = false;
             try (PreparedStatement ps = conn.prepareStatement("SELECT id FROM users WHERE email = ?")) {
                 ps.setString(1, email);
@@ -279,54 +329,37 @@ public class AuthHandler extends BaseHandler {
                 }
             }
 
-            if (!userExists) {
-                sendJson(exchange, 404, Json.obj().put("error", "No user account registered with this email address").build());
-                return;
+            if (userExists) {
+                try (PreparedStatement ps = conn.prepareStatement("UPDATE password_resets SET used = TRUE WHERE email = ? AND used = FALSE")) {
+                    ps.setString(1, email);
+                    ps.executeUpdate();
+                }
+
+                int code = 100000 + RANDOM.nextInt(900000);
+                String otpCode = String.valueOf(code);
+                Instant expiresAt = Instant.now().plus(10, ChronoUnit.MINUTES);
+
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "INSERT INTO password_resets (email, otp_code, expires_at, used) VALUES (?, ?, ?, FALSE)")) {
+                    ps.setString(1, email);
+                    ps.setString(2, otpCode);
+                    ps.setTimestamp(3, Timestamp.from(expiresAt));
+                    ps.executeUpdate();
+                }
+
+                EmailService.EmailResult emailResult = EmailService.sendOtpEmail(email, otpCode);
+                if (!emailResult.success) {
+                    System.err.println("[Auth] Password reset email was not delivered");
+                }
             }
 
-            // 2. Invalidate older unused OTPs for this email
-            try (PreparedStatement ps = conn.prepareStatement("UPDATE password_resets SET used = TRUE WHERE email = ? AND used = FALSE")) {
-                ps.setString(1, email);
-                ps.executeUpdate();
-            }
-
-            // 3. Generate 6-digit OTP code
-            int code = 100000 + RANDOM.nextInt(900000);
-            String otpCode = String.valueOf(code);
-            Instant expiresAt = Instant.now().plus(10, ChronoUnit.MINUTES);
-
-            // 4. Save to password_resets table
-            try (PreparedStatement ps = conn.prepareStatement(
-                    "INSERT INTO password_resets (email, otp_code, expires_at, used) VALUES (?, ?, ?, FALSE)")) {
-                ps.setString(1, email);
-                ps.setString(2, otpCode);
-                ps.setTimestamp(3, Timestamp.from(expiresAt));
-                ps.executeUpdate();
-            }
-
-            // 5. Dispatch email via EmailService
-            EmailService.EmailResult emailResult = EmailService.sendOtpEmail(email, otpCode);
-
-            Json.Obj resObj = Json.obj().put("email", maskEmail(email));
-
-            if (emailResult.isDevMode) {
-                resObj.put("message", "OTP Code generated! (Dev Mode: SMTP not configured in .env)")
-                      .put("dev_otp", otpCode)
-                      .put("is_dev", true);
-            } else if (emailResult.success) {
-                resObj.put("message", "A 6-digit verification code has been dispatched to your email inbox.")
-                      .put("is_dev", false);
-            } else {
-                resObj.put("message", "SMTP connection issue. (Testing OTP code: " + otpCode + ")")
-                      .put("dev_otp", otpCode)
-                      .put("smtp_error", emailResult.message)
-                      .put("is_dev", true);
-            }
-
-            sendJson(exchange, 200, resObj.build());
+            sendJson(exchange, 200, Json.obj()
+                    .put("message", "If an account exists for that address, a verification code has been sent.")
+                    .put("email", maskEmail(email))
+                    .build());
 
         } catch (SQLException e) {
-            sendJson(exchange, 500, Json.obj().put("error", "Database error: " + e.getMessage()).build());
+            sendServerError(exchange, e);
         }
     }
 
@@ -345,6 +378,10 @@ public class AuthHandler extends BaseHandler {
             sendJson(exchange, 400, Json.obj().put("error", "Email and OTP code are required").build());
             return;
         }
+        if (otpAttemptBlocked(email)) {
+            sendJson(exchange, 429, Json.obj().put("error", "Too many verification attempts. Try again in 15 minutes.").build());
+            return;
+        }
 
         try (Connection conn = Database.connect();
              PreparedStatement ps = conn.prepareStatement(
@@ -355,6 +392,7 @@ public class AuthHandler extends BaseHandler {
 
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
+                    recordOtpFailure(email);
                     sendJson(exchange, 400, Json.obj().put("error", "Invalid or expired OTP verification code").build());
                     return;
                 }
@@ -364,7 +402,7 @@ public class AuthHandler extends BaseHandler {
                         .build());
             }
         } catch (SQLException e) {
-            sendJson(exchange, 500, Json.obj().put("error", "Database error: " + e.getMessage()).build());
+            sendServerError(exchange, e);
         }
     }
 
@@ -384,8 +422,13 @@ public class AuthHandler extends BaseHandler {
             sendJson(exchange, 400, Json.obj().put("error", "Email, OTP, and new password are required").build());
             return;
         }
-        if (newPassword.length() < 4) {
-            sendJson(exchange, 400, Json.obj().put("error", "Password must be at least 4 characters").build());
+        String passwordError = Database.passwordPolicyError(newPassword);
+        if (passwordError != null) {
+            sendJson(exchange, 400, Json.obj().put("error", passwordError).build());
+            return;
+        }
+        if (otpAttemptBlocked(email)) {
+            sendJson(exchange, 429, Json.obj().put("error", "Too many verification attempts. Try again in 15 minutes.").build());
             return;
         }
 
@@ -399,6 +442,7 @@ public class AuthHandler extends BaseHandler {
                 ps.setTimestamp(3, Timestamp.from(Instant.now()));
                 try (ResultSet rs = ps.executeQuery()) {
                     if (!rs.next()) {
+                        recordOtpFailure(email);
                         sendJson(exchange, 400, Json.obj().put("error", "Invalid or expired OTP verification code").build());
                         return;
                     }
@@ -406,15 +450,13 @@ public class AuthHandler extends BaseHandler {
                 }
             }
 
-            // 2. Hash new password
-            String salt = Database.randomSalt();
-            String hash = Database.hashPassword(newPassword, salt);
+            String hash = Database.hashPassword(newPassword);
 
-            // 3. Update user password
+            String username = null;
             try (PreparedStatement ps = conn.prepareStatement(
                     "UPDATE users SET password_hash = ?, salt = ? WHERE email = ?")) {
                 ps.setString(1, hash);
-                ps.setString(2, salt);
+                ps.setString(2, "");
                 ps.setString(3, email);
                 int updated = ps.executeUpdate();
                 if (updated == 0) {
@@ -423,7 +465,6 @@ public class AuthHandler extends BaseHandler {
                 }
             }
 
-            // 4. Mark OTP as used
             if (resetId != -1) {
                 try (PreparedStatement ps = conn.prepareStatement(
                         "UPDATE password_resets SET used = TRUE WHERE id = ?")) {
@@ -432,13 +473,31 @@ public class AuthHandler extends BaseHandler {
                 }
             }
 
+            try (PreparedStatement ps = conn.prepareStatement("SELECT username FROM users WHERE email = ?")) {
+                ps.setString(1, email);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) username = rs.getString("username");
+                }
+            }
+            SessionManager.invalidateUser(username);
+
             sendJson(exchange, 200, Json.obj()
                     .put("message", "Password has been successfully updated. You can now log in.")
                     .build());
 
         } catch (SQLException e) {
-            sendJson(exchange, 500, Json.obj().put("error", "Database error: " + e.getMessage()).build());
+            sendServerError(exchange, e);
         }
+    }
+
+    private boolean otpAttemptBlocked(String email) {
+        LongList attempts = otpAttempts.computeIfAbsent(email, k -> new LongList());
+        int max = configuredLimit("smartirrigation.maxOtpAttempts", 8);
+        return attempts.blocked(System.currentTimeMillis(), FIFTEEN_MINUTES_MS, max);
+    }
+
+    private void recordOtpFailure(String email) {
+        otpAttempts.computeIfAbsent(email, k -> new LongList()).hit(System.currentTimeMillis());
     }
 
     private String maskEmail(String email) {

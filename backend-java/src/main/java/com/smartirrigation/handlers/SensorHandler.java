@@ -34,9 +34,10 @@ public class SensorHandler extends BaseHandler {
         }
 
         try (Connection conn = Database.connect();
-             Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery(
-                     "SELECT * FROM sensors ORDER BY id DESC LIMIT 1")) {
+             PreparedStatement ps = conn.prepareStatement(
+                     "SELECT * FROM sensors WHERE username = ? ORDER BY id DESC LIMIT 1")) {
+            ps.setString(1, user);
+            try (ResultSet rs = ps.executeQuery()) {
 
             if (!rs.next()) {
                 sendJson(exchange, 200, Json.obj().put("message", "No sensor data yet").build());
@@ -45,8 +46,9 @@ public class SensorHandler extends BaseHandler {
             int sensorId = rs.getInt("id");
             logAccess(user, "sensor_telemetry", String.valueOf(sensorId), "READ_LATEST", exchange);
             sendJson(exchange, 200, rowToJson(rs));
+            }
         } catch (SQLException e) {
-            sendJson(exchange, 500, Json.obj().put("error", e.getMessage()).build());
+            sendServerError(exchange, e);
         }
     }
 
@@ -63,8 +65,9 @@ public class SensorHandler extends BaseHandler {
         StringBuilder arr = new StringBuilder("[");
         try (Connection conn = Database.connect();
              PreparedStatement ps = conn.prepareStatement(
-                     "SELECT * FROM sensors ORDER BY id DESC LIMIT ?")) {
-            ps.setInt(1, limit);
+                     "SELECT * FROM sensors WHERE username = ? ORDER BY id DESC LIMIT ?")) {
+            ps.setString(1, user);
+            ps.setInt(2, limit);
             try (ResultSet rs = ps.executeQuery()) {
                 boolean first = true;
                 int count = 0;
@@ -79,7 +82,7 @@ public class SensorHandler extends BaseHandler {
             arr.append("]");
             sendJson(exchange, 200, arr.toString());
         } catch (SQLException e) {
-            sendJson(exchange, 500, Json.obj().put("error", e.getMessage()).build());
+            sendServerError(exchange, e);
         }
     }
 
@@ -103,11 +106,12 @@ public class SensorHandler extends BaseHandler {
 
         try (Connection conn = Database.connect();
              PreparedStatement ps = conn.prepareStatement(
-                     "INSERT INTO sensors (soil_moisture, temperature, humidity, rainfall_prob) VALUES (?, ?, ?, ?)")) {
-            ps.setDouble(1, soilMoisture);
-            ps.setDouble(2, temperature);
-            ps.setDouble(3, humidity);
-            ps.setDouble(4, rainfallProb);
+                     "INSERT INTO sensors (username, soil_moisture, temperature, humidity, rainfall_prob) VALUES (?, ?, ?, ?, ?)")) {
+            ps.setString(1, user);
+            ps.setDouble(2, soilMoisture);
+            ps.setDouble(3, temperature);
+            ps.setDouble(4, humidity);
+            ps.setDouble(5, rainfallProb);
             ps.executeUpdate();
 
             logAccess(user, "sensor_telemetry", "SIMULATED", "CREATE_SAMPLE", exchange);
@@ -119,7 +123,7 @@ public class SensorHandler extends BaseHandler {
                     .put("rainfall_prob", rainfallProb)
                     .build());
         } catch (SQLException e) {
-            sendJson(exchange, 500, Json.obj().put("error", e.getMessage()).build());
+            sendServerError(exchange, e);
         }
     }
 

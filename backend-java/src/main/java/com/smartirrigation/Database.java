@@ -1,5 +1,6 @@
 package com.smartirrigation;
 
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
@@ -11,6 +12,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Base64;
 
+import at.favre.lib.crypto.bcrypt.BCrypt;
 import io.github.cdimascio.dotenv.Dotenv;
 
 /**
@@ -38,10 +40,7 @@ public class Database {
     private static String activeUrl = REMOTE_URL;
 
     static {
-        System.out.println("[DEBUG] Working dir: " + System.getProperty("user.dir"));
-        System.out.println("[DEBUG] DB_URL loaded: " + (REMOTE_URL != null ? "YES -> " + REMOTE_URL : "NULL"));
-        System.out.println("[DEBUG] DB_USER loaded: " + (REMOTE_USER != null ? "YES" : "NULL"));
-        System.out.println("[DEBUG] DB_PASSWORD loaded: " + (REMOTE_PASSWORD != null ? "YES (hidden)" : "NULL"));
+        System.out.println("[Database] Remote DB_URL configured: " + (REMOTE_URL != null && !REMOTE_URL.isBlank() ? "yes" : "no"));
 
         try {
             Class.forName("org.postgresql.Driver");
@@ -53,8 +52,10 @@ public class Database {
     }
 
     public static Connection getConnection() throws SQLException {
-        if (useLocalFallback) {
-            return DriverManager.getConnection(LOCAL_URL, LOCAL_USER, LOCAL_PASSWORD);
+        if (forceLocalDb() || useLocalFallback) {
+            useLocalFallback = true;
+            activeUrl = localUrl();
+            return DriverManager.getConnection(localUrl(), LOCAL_USER, LOCAL_PASSWORD);
         }
         try {
             if (REMOTE_URL == null || REMOTE_URL.isBlank()) {
@@ -65,11 +66,25 @@ public class Database {
             if (REQUIRE_REMOTE_DB) {
                 throw new SQLException("Required remote database is unavailable", e);
             }
-            System.err.println("[Database] Remote database unreachable (" + e.getMessage() + "). Falling back to local embedded database.");
+            System.err.println("[Database] Remote database unreachable. Falling back to local embedded database.");
             useLocalFallback = true;
-            activeUrl = LOCAL_URL;
-            return DriverManager.getConnection(LOCAL_URL, LOCAL_USER, LOCAL_PASSWORD);
+            activeUrl = localUrl();
+            return DriverManager.getConnection(localUrl(), LOCAL_USER, LOCAL_PASSWORD);
         }
+    }
+
+    /** Tests and CI set this so model startup never opens the configured remote database. */
+    private static boolean forceLocalDb() {
+        return Boolean.parseBoolean(System.getProperty("smartirrigation.forceLocalDb", "false"))
+                || Boolean.parseBoolean(System.getenv().getOrDefault("FORCE_LOCAL_DB", "false"));
+    }
+
+    private static String localUrl() {
+        String override = System.getProperty("smartirrigation.localDbUrl");
+        if (override != null && !override.isBlank()) return override.trim();
+        String env = System.getenv("LOCAL_DB_URL");
+        if (env != null && !env.isBlank()) return env.trim();
+        return LOCAL_URL;
     }
 
     public static Connection connect() throws SQLException {
@@ -125,11 +140,25 @@ public class Database {
             st.execute("""
                 CREATE TABLE IF NOT EXISTS sensors (
                     id SERIAL PRIMARY KEY,
+                    username VARCHAR(255),
                     soil_moisture DOUBLE PRECISION NOT NULL,
                     temperature DOUBLE PRECISION NOT NULL,
                     humidity DOUBLE PRECISION NOT NULL,
                     rainfall_prob DOUBLE PRECISION NOT NULL,
                     recorded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """);
+            try {
+                st.execute("ALTER TABLE sensors ADD COLUMN IF NOT EXISTS username VARCHAR(255)");
+            } catch (SQLException ignored) {
+            }
+
+            st.execute("""
+                CREATE TABLE IF NOT EXISTS sessions (
+                    token VARCHAR(80) PRIMARY KEY,
+                    username VARCHAR(255) NOT NULL,
+                    role VARCHAR(50) NOT NULL,
+                    expires_at BIGINT NOT NULL
                 )
             """);
 
@@ -163,7 +192,6 @@ public class Database {
                 }
             }
             try {
-                st.execute("UPDATE crops SET username = 'elango_admin' WHERE username IS NULL");
                 st.execute("UPDATE crops SET field_plot = 'Plot A-1' WHERE field_plot IS NULL OR field_plot = ''");
                 st.execute("UPDATE crops SET variety = 'Standard Cultivar' WHERE variety IS NULL OR variety = ''");
             } catch (SQLException ignored) {
@@ -210,65 +238,111 @@ public class Database {
             // Seed default admin and sensor simulation if empty
             seedDefaultsIfEmpty(conn);
 
-            System.out.println("[Database] Database initialized successfully (" + (useLocalFallback ? "Local Embedded H2" : "Remote PostgreSQL") + ") at " + activeUrl);
+            System.out.println("[Database] Database initialized successfully (" + (useLocalFallback ? "Local Embedded H2" : "Remote PostgreSQL") + ")");
         } catch (SQLException e) {
             throw new RuntimeException("Failed to initialize database", e);
         }
     }
 
+    /**
+     * Creates the first admin only when the users table is empty and
+     * ADMIN_USERNAME, ADMIN_EMAIL, and ADMIN_PASSWORD are all set.
+     * Demo crops and one sensor reading belong to that admin.
+     */
     private static void seedDefaultsIfEmpty(Connection conn) {
         try {
-            // Seed admin user
-            try (PreparedStatement ps = conn.prepareStatement("SELECT COUNT(*) FROM users WHERE username = ?")) {
-                ps.setString(1, "elango_admin");
-                try (ResultSet rs = ps.executeQuery()) {
-                    if (rs.next() && rs.getInt(1) == 0) {
-                        String salt = randomSalt();
-                        String hash = hashPassword("Password123", salt);
-                        try (PreparedStatement ins = conn.prepareStatement(
-                                "INSERT INTO users (username, email, password_hash, salt, role) VALUES (?, ?, ?, ?, ?)")) {
-                            ins.setString(1, "elango_admin");
-                            ins.setString(2, "elangoofficial8@gmail.com");
-                            ins.setString(3, hash);
-                            ins.setString(4, salt);
-                            ins.setString(5, "admin");
-                            ins.executeUpdate();
-                        }
-                    } else {
-                        // Ensure elango_admin always has the 'admin' role
-                        try (PreparedStatement up = conn.prepareStatement("UPDATE users SET role = 'admin' WHERE username = ?")) {
-                            up.setString(1, "elango_admin");
-                            up.executeUpdate();
-                        }
-                    }
-                }
+            String username = configValue("ADMIN_USERNAME", "smartirrigation.adminUsername");
+            String email = configValue("ADMIN_EMAIL", "smartirrigation.adminEmail");
+            String password = configValue("ADMIN_PASSWORD", "smartirrigation.adminPassword");
+            if (username == null || email == null || password == null) {
+                System.out.println("[Database] Admin bootstrap not configured. No default user was created.");
+                return;
+            }
+            if (passwordPolicyError(password) != null) {
+                System.err.println("[Database] Admin bootstrap skipped: ADMIN_PASSWORD must be at least 8 characters and include a number and a symbol.");
+                return;
             }
 
-            // Seed initial sensor telemetry if empty
-            try (Statement st = conn.createStatement();
-                 ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM sensors")) {
-                if (rs.next() && rs.getInt(1) == 0) {
-                    st.execute("INSERT INTO sensors (soil_moisture, temperature, humidity, rainfall_prob) VALUES (48.5, 30.2, 55.0, 15.0)");
-                }
+            try (PreparedStatement ps = conn.prepareStatement("SELECT COUNT(*) FROM users");
+                 ResultSet rs = ps.executeQuery()) {
+                if (!rs.next() || rs.getInt(1) > 0) return;
             }
 
-            // Seed initial crop if empty
-            try (Statement st = conn.createStatement();
-                 ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM crops")) {
-                if (rs.next() && rs.getInt(1) == 0) {
-                    st.execute("INSERT INTO crops (user_id, username, crop_name, variety, field_plot, area_acres, planting_date, growth_stage, irrigation_status, notes) "
-                            + "VALUES (1, 'elango_admin', 'Sugarcane', 'Co 86032', 'Plot A-1 (North)', 5.0, '2026-06-15', 'Vegetative', 'Optimal', 'Precision subsurface drip line installed')");
-                    st.execute("INSERT INTO crops (user_id, username, crop_name, variety, field_plot, area_acres, planting_date, growth_stage, irrigation_status, notes) "
-                            + "VALUES (1, 'elango_admin', 'Rice / Paddy', 'ADT 43', 'Plot B-2 (East)', 3.5, '2026-08-10', 'Tillering', 'Requires Irrigation', 'AWD alternate wetting and drying regime')");
-                    st.execute("INSERT INTO crops (user_id, username, crop_name, variety, field_plot, area_acres, planting_date, growth_stage, irrigation_status, notes) "
-                            + "VALUES (1, 'elango_admin', 'Cotton', 'MCU 5', 'Plot C-1 (West)', 4.0, '2026-07-22', 'Flowering', 'Optimal', 'Deep root zone moisture probe #3')");
-                }
+            try (PreparedStatement ins = conn.prepareStatement(
+                    "INSERT INTO users (username, email, password_hash, salt, role) VALUES (?, ?, ?, ?, ?)")) {
+                ins.setString(1, username);
+                ins.setString(2, email.toLowerCase());
+                ins.setString(3, hashPassword(password));
+                ins.setString(4, "");
+                ins.setString(5, "admin");
+                ins.executeUpdate();
             }
-        } catch (SQLException ignored) {
+
+            try (PreparedStatement sensor = conn.prepareStatement(
+                    "INSERT INTO sensors (username, soil_moisture, temperature, humidity, rainfall_prob) VALUES (?, 48.5, 30.2, 55.0, 15.0)")) {
+                sensor.setString(1, username);
+                sensor.executeUpdate();
+            }
+
+            try (PreparedStatement crop = conn.prepareStatement(
+                    "INSERT INTO crops (user_id, username, crop_name, variety, field_plot, area_acres, planting_date, growth_stage, irrigation_status, notes) "
+                            + "VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+                insertDemoCrop(crop, username, "Sugarcane", "Co 86032", "Plot A-1 (North)", 5.0, "2026-06-15", "Vegetative", "Optimal", "Precision subsurface drip line installed");
+                insertDemoCrop(crop, username, "Rice / Paddy", "ADT 43", "Plot B-2 (East)", 3.5, "2026-08-10", "Tillering", "Requires Irrigation", "AWD alternate wetting and drying regime");
+                insertDemoCrop(crop, username, "Cotton", "MCU 5", "Plot C-1 (West)", 4.0, "2026-07-22", "Flowering", "Optimal", "Deep root zone moisture probe #3");
+            }
+            System.out.println("[Database] Bootstrapped admin account '" + username + "'.");
+        } catch (SQLException e) {
+            System.err.println("[Database] Admin bootstrap skipped: " + e.getMessage());
         }
     }
 
-    // ---------- Password hashing (SHA-256 + random salt) ----------
+    private static void insertDemoCrop(PreparedStatement crop, String username, String name, String variety,
+                                       String plot, double acres, String planted, String stage, String irrigation, String notes) throws SQLException {
+        crop.setString(1, username);
+        crop.setString(2, name);
+        crop.setString(3, variety);
+        crop.setString(4, plot);
+        crop.setDouble(5, acres);
+        crop.setString(6, planted);
+        crop.setString(7, stage);
+        crop.setString(8, irrigation);
+        crop.setString(9, notes);
+        crop.executeUpdate();
+    }
+
+    private static String configValue(String envName, String propertyName) {
+        String property = System.getProperty(propertyName);
+        if (property != null && !property.isBlank()) return property.trim();
+        String env = System.getenv(envName);
+        if (env != null && !env.isBlank()) return env.trim();
+        String fromFile = dotenv.get(envName);
+        if (fromFile != null && !fromFile.isBlank()) return fromFile.trim();
+        return null;
+    }
+
+    /** @return null when the password is acceptable */
+    public static String passwordPolicyError(String password) {
+        if (password == null || password.length() < 8) {
+            return "Password must be at least 8 characters and include a number and a symbol";
+        }
+        if (password.length() > 128) {
+            return "Password is too long (maximum 128 characters)";
+        }
+        boolean number = false;
+        boolean symbol = false;
+        for (int i = 0; i < password.length(); i++) {
+            char c = password.charAt(i);
+            if (c >= '0' && c <= '9') number = true;
+            else if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'))) symbol = true;
+        }
+        if (!number || !symbol) {
+            return "Password must be at least 8 characters and include a number and a symbol";
+        }
+        return null;
+    }
+
+    // ---------- Password hashing (bcrypt, with verify-and-upgrade for old SHA-256 hashes) ----------
 
     public static String randomSalt() {
         byte[] salt = new byte[16];
@@ -276,18 +350,46 @@ public class Database {
         return Base64.getEncoder().encodeToString(salt);
     }
 
-    public static String hashPassword(String password, String salt) {
+    private static final String LOGIN_PADDING_HASH =
+            BCrypt.withDefaults().hashToString(12, "padding-not-a-user".toCharArray());
+
+    public static String hashPassword(String password) {
+        return BCrypt.withDefaults().hashToString(12, password.toCharArray());
+    }
+
+    /** Runs a bcrypt compare so a missing account takes about as long as a real one. */
+    public static void consumePasswordCheckTime(String password) {
+        String attempt = password == null ? "" : password;
+        BCrypt.verifyer().verify(attempt.toCharArray(), LOGIN_PADDING_HASH);
+    }
+
+    public static boolean isLegacyHash(String expectedHash) {
+        return expectedHash == null || !expectedHash.startsWith("$2");
+    }
+
+    /** Old accounts used one round of SHA-256 over a random salt. */
+    public static String legacyHash(String password, String salt) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             md.update(Base64.getDecoder().decode(salt));
-            byte[] hashed = md.digest(password.getBytes());
+            byte[] hashed = md.digest(password.getBytes(StandardCharsets.UTF_8));
             return Base64.getEncoder().encodeToString(hashed);
         } catch (NoSuchAlgorithmException e) {
             throw new RuntimeException("SHA-256 not supported", e);
+        } catch (IllegalArgumentException e) {
+            return "";
         }
     }
 
     public static boolean verifyPassword(String password, String salt, String expectedHash) {
-        return hashPassword(password, salt).equals(expectedHash);
+        if (expectedHash == null || password == null) return false;
+        if (!isLegacyHash(expectedHash)) {
+            return BCrypt.verifyer().verify(password.toCharArray(), expectedHash).verified;
+        }
+        if (salt == null || salt.isBlank()) return false;
+        String actual = legacyHash(password, salt);
+        return MessageDigest.isEqual(
+                actual.getBytes(StandardCharsets.UTF_8),
+                expectedHash.getBytes(StandardCharsets.UTF_8));
     }
 }

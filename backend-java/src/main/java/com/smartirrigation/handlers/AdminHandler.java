@@ -68,7 +68,7 @@ public class AdminHandler extends BaseHandler {
             arr.append("]");
             sendJson(exchange, 200, arr.toString());
         } catch (SQLException e) {
-            sendJson(exchange, 500, Json.obj().put("error", e.getMessage()).build());
+            sendServerError(exchange, e);
         }
     }
 
@@ -103,7 +103,7 @@ public class AdminHandler extends BaseHandler {
             arr.append("]");
             sendJson(exchange, 200, arr.toString());
         } catch (SQLException e) {
-            sendJson(exchange, 500, Json.obj().put("error", e.getMessage()).build());
+            sendServerError(exchange, e);
         }
     }
 
@@ -155,7 +155,7 @@ public class AdminHandler extends BaseHandler {
                     .put("total_audit_events", auditCount)
                     .build());
         } catch (SQLException e) {
-            sendJson(exchange, 500, Json.obj().put("error", e.getMessage()).build());
+            sendServerError(exchange, e);
         }
     }
 }

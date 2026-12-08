@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Map;
 
@@ -30,6 +31,23 @@ public class WebhookHandler extends BaseHandler {
             .load();
 
     private static final String WEBHOOK_SECRET = dotenv.get("WEBHOOK_SECRET");
+
+    private static String webhookSecret() {
+        String property = System.getProperty("smartirrigation.webhookSecret");
+        if (property != null && !property.isBlank()) return property.trim();
+        String env = System.getenv("WEBHOOK_SECRET");
+        if (env != null && !env.isBlank()) return env.trim();
+        return WEBHOOK_SECRET;
+    }
+
+    private static String webhookFarmUser() {
+        String property = System.getProperty("smartirrigation.webhookFarmUser");
+        if (property != null && !property.isBlank()) return property.trim();
+        String env = System.getenv("WEBHOOK_FARM_USER");
+        if (env != null && !env.isBlank()) return env.trim();
+        String fromFile = dotenv.get("WEBHOOK_FARM_USER");
+        return fromFile == null ? "" : fromFile.trim();
+    }
 
     public HttpHandler receiveTelemetry() {
         return this::handleTelemetryWebhook;
@@ -62,19 +80,31 @@ public class WebhookHandler extends BaseHandler {
         double humidity = parseDouble(body.get("humidity"), -1);
         double rainProb = parseDouble(body.get("rainfall_prob"), -1);
         String probeId = body.getOrDefault("probe_id", "Probe-Gateway").trim();
+        String farmUser = body.getOrDefault("username", "").trim();
+        if (farmUser.isEmpty()) farmUser = webhookFarmUser();
 
         if (moisture < 0 || temperature == -999 || humidity < 0 || rainProb < 0) {
             sendJson(exchange, 400, Json.obj().put("error", "Invalid telemetry data values in payload").build());
             return;
         }
+        try {
+            if (farmUser.isEmpty() || !userExists(farmUser)) {
+                sendJson(exchange, 400, Json.obj().put("error", "Telemetry must name an existing farm user").build());
+                return;
+            }
+        } catch (SQLException e) {
+            sendServerError(exchange, e);
+            return;
+        }
 
         try (Connection conn = Database.connect();
              PreparedStatement ps = conn.prepareStatement(
-                     "INSERT INTO sensors (soil_moisture, temperature, humidity, rainfall_prob) VALUES (?, ?, ?, ?)")) {
-            ps.setDouble(1, moisture);
-            ps.setDouble(2, temperature);
-            ps.setDouble(3, humidity);
-            ps.setDouble(4, rainProb);
+                     "INSERT INTO sensors (username, soil_moisture, temperature, humidity, rainfall_prob) VALUES (?, ?, ?, ?, ?)")) {
+            ps.setString(1, farmUser);
+            ps.setDouble(2, moisture);
+            ps.setDouble(3, temperature);
+            ps.setDouble(4, humidity);
+            ps.setDouble(5, rainProb);
             ps.executeUpdate();
 
             logAccess("webhook:" + probeId, "sensor_telemetry", probeId, "VERIFIED_WEBHOOK_INGEST", exchange);
@@ -86,12 +116,22 @@ public class WebhookHandler extends BaseHandler {
                     .put("probe_id", probeId)
                     .build());
         } catch (SQLException e) {
-            sendJson(exchange, 500, Json.obj().put("error", "Database error: " + e.getMessage()).build());
+            sendServerError(exchange, e);
+        }
+    }
+
+    private boolean userExists(String username) throws SQLException {
+        try (Connection conn = Database.connect();
+             PreparedStatement ps = conn.prepareStatement("SELECT id FROM users WHERE username = ?")) {
+            ps.setString(1, username);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
         }
     }
 
     private boolean verifyWebhook(String payload, String signatureHeader, String secretTokenHeader) {
-        String configuredSecret = WEBHOOK_SECRET;
+        String configuredSecret = webhookSecret();
         if (configuredSecret == null || configuredSecret.isBlank()) {
             System.err.println("[Webhook] Warning: WEBHOOK_SECRET is not configured on the server. Rejecting incoming webhook.");
             return false;

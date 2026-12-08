@@ -66,8 +66,10 @@ public class IrrigationHandler extends BaseHandler {
         }
 
         try (Connection conn = Database.connect();
-             Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery("SELECT * FROM sensors ORDER BY id DESC LIMIT 1")) {
+             PreparedStatement sensorPs = conn.prepareStatement(
+                     "SELECT * FROM sensors WHERE username = ? ORDER BY id DESC LIMIT 1")) {
+            sensorPs.setString(1, user);
+            try (ResultSet rs = sensorPs.executeQuery()) {
 
             if (!rs.next()) {
                 sendJson(exchange, 400, Json.obj().put("error", "No sensor data available yet. Simulate a reading first.").build());
@@ -114,8 +116,9 @@ public class IrrigationHandler extends BaseHandler {
                     .put("model", model.getActiveModelName())
                     .putRaw("based_on", basedOnJson)
                     .build());
+            }
         } catch (SQLException e) {
-            sendJson(exchange, 500, Json.obj().put("error", e.getMessage()).build());
+            sendServerError(exchange, e);
         }
     }
 
@@ -145,7 +148,7 @@ public class IrrigationHandler extends BaseHandler {
             logAccess(user, "irrigation_pump", state, "MANUAL_TOGGLE", exchange);
             sendJson(exchange, 200, Json.obj().put("status", state).put("mode", "manual").build());
         } catch (SQLException e) {
-            sendJson(exchange, 500, Json.obj().put("error", e.getMessage()).build());
+            sendServerError(exchange, e);
         }
     }
 
@@ -158,8 +161,10 @@ public class IrrigationHandler extends BaseHandler {
         }
 
         try (Connection conn = Database.connect();
-             Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery("SELECT * FROM irrigation_logs ORDER BY id DESC LIMIT 1")) {
+             PreparedStatement ps = conn.prepareStatement(
+                     "SELECT * FROM irrigation_logs WHERE triggered_by = ? ORDER BY id DESC LIMIT 1")) {
+            ps.setString(1, user);
+            try (ResultSet rs = ps.executeQuery()) {
 
             if (!rs.next()) {
                 sendJson(exchange, 200, Json.obj().put("status", "OFF").put("mode", "none").build());
@@ -168,8 +173,9 @@ public class IrrigationHandler extends BaseHandler {
             int logId = rs.getInt("id");
             logAccess(user, "irrigation_status", String.valueOf(logId), "READ_STATUS", exchange);
             sendJson(exchange, 200, logRowToJson(rs));
+            }
         } catch (SQLException e) {
-            sendJson(exchange, 500, Json.obj().put("error", e.getMessage()).build());
+            sendServerError(exchange, e);
         }
     }
 
@@ -183,8 +189,10 @@ public class IrrigationHandler extends BaseHandler {
 
         StringBuilder arr = new StringBuilder("[");
         try (Connection conn = Database.connect();
-             Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery("SELECT * FROM irrigation_logs ORDER BY id DESC LIMIT 30")) {
+             PreparedStatement ps = conn.prepareStatement(
+                     "SELECT * FROM irrigation_logs WHERE triggered_by = ? ORDER BY id DESC LIMIT 30")) {
+            ps.setString(1, user);
+            try (ResultSet rs = ps.executeQuery()) {
             boolean first = true;
             int count = 0;
             while (rs.next()) {
@@ -196,8 +204,9 @@ public class IrrigationHandler extends BaseHandler {
             arr.append("]");
             logAccess(user, "irrigation_history", "LIMIT_30", "READ_HISTORY (" + count + " records)", exchange);
             sendJson(exchange, 200, arr.toString());
+            }
         } catch (SQLException e) {
-            sendJson(exchange, 500, Json.obj().put("error", e.getMessage()).build());
+            sendServerError(exchange, e);
         }
     }
 
@@ -248,13 +257,16 @@ public class IrrigationHandler extends BaseHandler {
             } else {
                 // Default to latest sensor reading from database
                 try (Connection conn = Database.connect();
-                     Statement st = conn.createStatement();
-                     ResultSet rs = st.executeQuery("SELECT * FROM sensors ORDER BY id DESC LIMIT 1")) {
+                     PreparedStatement sensorPs = conn.prepareStatement(
+                             "SELECT * FROM sensors WHERE username = ? ORDER BY id DESC LIMIT 1")) {
+                    sensorPs.setString(1, user);
+                    try (ResultSet rs = sensorPs.executeQuery()) {
                     if (rs.next()) {
                         soilMoisture = rs.getDouble("soil_moisture");
                         temperature = rs.getDouble("temperature");
                         humidity = rs.getDouble("humidity");
                         rainfallProb = rs.getDouble("rainfall_prob");
+                    }
                     }
                 } catch (Exception ignored) {}
             }
@@ -304,7 +316,7 @@ public class IrrigationHandler extends BaseHandler {
             sendJson(exchange, 200, responseJson);
 
         } catch (Exception e) {
-            sendJson(exchange, 500, Json.obj().put("error", "Vector search failed: " + e.getMessage()).build());
+            sendServerError(exchange, e);
         }
     }
 }

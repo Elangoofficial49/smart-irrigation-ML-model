@@ -66,7 +66,7 @@ public class CropHandler extends BaseHandler {
             arr.append("]");
             sendJson(exchange, 200, arr.toString());
         } catch (SQLException e) {
-            sendJson(exchange, 500, Json.obj().put("error", e.getMessage()).build());
+            sendServerError(exchange, e);
         }
     }
 
@@ -120,7 +120,7 @@ public class CropHandler extends BaseHandler {
                     .put("message", "Crop registered")
                     .build());
         } catch (SQLException e) {
-            sendJson(exchange, 500, Json.obj().put("error", e.getMessage()).build());
+            sendServerError(exchange, e);
         }
     }
 
@@ -208,7 +208,7 @@ public class CropHandler extends BaseHandler {
                 sendJson(exchange, 200, Json.obj().put("message", "Crop updated").build());
             }
         } catch (SQLException e) {
-            sendJson(exchange, 500, Json.obj().put("error", e.getMessage()).build());
+            sendServerError(exchange, e);
         }
     }
 
@@ -233,7 +233,7 @@ public class CropHandler extends BaseHandler {
                 sendJson(exchange, 200, Json.obj().put("message", "Crop deleted").build());
             }
         } catch (SQLException e) {
-            sendJson(exchange, 500, Json.obj().put("error", e.getMessage()).build());
+            sendServerError(exchange, e);
         }
     }
 

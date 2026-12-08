@@ -135,7 +135,8 @@ public class ChatHandler extends BaseHandler {
         FarmContext ctx = new FarmContext();
         try (Connection conn = Database.connect()) {
             try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT soil_moisture, temperature, humidity, rainfall_prob FROM sensors ORDER BY id DESC LIMIT 1")) {
+                    "SELECT soil_moisture, temperature, humidity, rainfall_prob FROM sensors WHERE username = ? ORDER BY id DESC LIMIT 1")) {
+                ps.setString(1, username);
                 try (ResultSet rs = ps.executeQuery()) {
                     if (rs.next()) {
                         ctx.moisture = rs.getDouble("soil_moisture");
@@ -147,7 +148,8 @@ public class ChatHandler extends BaseHandler {
             }
 
             try (PreparedStatement ps = conn.prepareStatement(
-                    "SELECT status FROM irrigation_logs ORDER BY id DESC LIMIT 1")) {
+                    "SELECT status FROM irrigation_logs WHERE triggered_by = ? ORDER BY id DESC LIMIT 1")) {
+                ps.setString(1, username);
                 try (ResultSet rs = ps.executeQuery()) {
                     if (rs.next()) {
                         ctx.pumpStatus = rs.getString("status");

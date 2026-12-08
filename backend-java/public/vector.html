@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vector Database • AgroPulse</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#163D2B" />
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
+  <link rel="shortcut icon" href="favicon.ico" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="css/shared.css" />
+
+  <style>
+    .vdb-container { display:flex; flex-direction:column; gap:16px; padding:20px; max-width:1300px; margin:0 auto; }
+
+    .vdb-kpi-row { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }
+    @media(max-width:800px){ .vdb-kpi-row{ grid-template-columns:repeat(2,1fr); } }
+    .vdb-kpi-card { background:var(--card); border:1px solid var(--card-border); border-radius:var(--card-radius); padding:16px; display:flex; flex-direction:column; gap:4px; }
+    .vdb-kpi-label { font-size:11.5px; font-weight:600; color:var(--ink-muted); letter-spacing:.04em; text-transform:uppercase; }
+    .vdb-kpi-value { font-family:'Newsreader',serif; font-size:28px; font-weight:400; color:var(--ink); line-height:1.1; }
+    .vdb-kpi-desc { font-size:11.5px; color:var(--ink-muted); }
+
+    .vdb-grid { display:grid; grid-template-columns:1fr 340px; gap:16px; }
+    @media(max-width:1000px){ .vdb-grid{ grid-template-columns:1fr; } }
+
+    .vdb-card { background:var(--card); border:1px solid var(--card-border); border-radius:var(--card-radius); padding:20px; }
+    .vdb-card-title { font-family:'Newsreader',serif; font-size:17px; font-weight:500; color:var(--ink); margin-bottom:14px; display:flex; align-items:center; gap:8px; }
+
+    .vdb-table-wrap { overflow-x:auto; border-radius:10px; border:1px solid var(--card-border); }
+    .vdb-table { width:100%; border-collapse:collapse; font-size:12.5px; }
+    .vdb-table th { background:#F5F5F5; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-muted); padding:9px 12px; text-align:left; border-bottom:1px solid var(--card-border); white-space:nowrap; }
+    .vdb-table td { padding:8px 12px; border-bottom:1px solid #F0F0F0; color:var(--ink); vertical-align:middle; }
+    .vdb-table tr:last-child td { border-bottom:none; }
+    .vdb-table tr:hover td { background:#FAFAFA; }
+    .label-pill { display:inline-block; padding:2px 8px; border-radius:20px; font-size:11px; font-weight:600; letter-spacing:.03em; }
+    .label-irrigate { background:#DCFCE7; color:#15803D; }
+    .label-hold { background:#EFF6FF; color:#1D4ED8; }
+    .archetype-tag { font-size:10.5px; background:#F3F4F6; border:1px solid #E5E7EB; border-radius:12px; padding:2px 8px; color:#374151; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:160px; display:inline-block; }
+
+    .archetype-list { display:flex; flex-direction:column; gap:10px; }
+    .archetype-item { background:#FAFAFA; border:1px solid #EBEBEB; border-radius:10px; padding:12px 14px; }
+    .arch-name { font-size:11.5px; font-weight:700; letter-spacing:.04em; color:var(--ink); margin-bottom:3px; }
+    .arch-desc { font-size:11.5px; color:var(--ink-muted); line-height:1.4; margin-bottom:6px; }
+    .arch-sensors { display:flex; gap:8px; flex-wrap:wrap; }
+    .arch-pill { font-size:11px; background:#fff; border:1px solid var(--card-border); border-radius:20px; padding:2px 9px; color:var(--ink); white-space:nowrap; }
+
+    .search-inputs { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px; }
+    .search-inputs .form-group { display:flex; flex-direction:column; gap:5px; }
+    .search-inputs label { font-size:11.5px; font-weight:600; color:var(--ink-muted); }
+    .search-inputs input { height:34px; border:1px solid var(--card-border); border-radius:8px; padding:0 10px; font-size:13px; color:var(--ink); background:#fff; }
+    .search-inputs input:focus { outline:none; border-color:var(--green); }
+
+    .vector-result-card { background:#F0FDF4; border:1px solid #BBF7D0; border-radius:10px; padding:14px 16px; margin-top:12px; display:none; }
+    .vector-result-card .result-title { font-size:12px; font-weight:700; color:#166534; margin-bottom:8px; text-transform:uppercase; letter-spacing:.04em; }
+    .vector-result-card .result-row { display:flex; justify-content:space-between; font-size:12.5px; color:var(--ink); margin-bottom:4px; }
+    .vector-result-card .result-row span:last-child { font-weight:600; }
+    .neighbor-list { margin-top:10px; display:flex; flex-direction:column; gap:5px; }
+    .neighbor-row { display:flex; justify-content:space-between; align-items:center; background:#fff; border:1px solid #D1FAE5; border-radius:8px; padding:6px 10px; font-size:12px; }
+
+    .dim-chart { display:flex; gap:4px; align-items:flex-end; height:60px; margin-top:10px; }
+    .dim-bar-col { display:flex; flex-direction:column; align-items:center; gap:3px; flex:1; }
+    .dim-bar { background:var(--green); border-radius:4px 4px 0 0; min-height:3px; transition:height .4s; }
+    .dim-label { font-size:9px; color:var(--ink-muted); text-align:center; writing-mode:vertical-rl; transform:rotate(180deg); height:40px; }
+
+    .loading-state { text-align:center; color:var(--ink-muted); font-size:13px; padding:32px; }
+    .error-state { text-align:center; color:#ef4444; font-size:13px; padding:32px; }
+  </style>
+</head>
+<body>
+  <div class="dashboard-shell" id="appShell" data-page="vector"
+       data-title="Vector Database" data-subtitle="6-dimensional feature space: 8,000 k-NN indexed agronomic patterns with cosine similarity search.">
+    <main class="app-main">
+      <div class="vdb-container">
+
+        <!-- KPI Cards -->
+        <div class="vdb-kpi-row" id="vdbKpiRow">
+          <div class="vdb-kpi-card">
+            <div class="vdb-kpi-label">Total Vectors Indexed</div>
+            <div class="vdb-kpi-value" id="kpiVectors">8,000</div>
+            <div class="vdb-kpi-desc">Training patterns in memory</div>
+          </div>
+          <div class="vdb-kpi-card">
+            <div class="vdb-kpi-label">Dimensions</div>
+            <div class="vdb-kpi-value">6</div>
+            <div class="vdb-kpi-desc">soil · temp · hum · rain · ET · drought</div>
+          </div>
+          <div class="vdb-kpi-card">
+            <div class="vdb-kpi-label">k-NN Search (k)</div>
+            <div class="vdb-kpi-value">15</div>
+            <div class="vdb-kpi-desc">Cosine similarity weighted vote</div>
+          </div>
+          <div class="vdb-kpi-card">
+            <div class="vdb-kpi-label">Vector DB Accuracy</div>
+            <div class="vdb-kpi-value" id="kpiAccuracy">92.0%</div>
+            <div class="vdb-kpi-desc">Hold-out test set (2,000 samples)</div>
+          </div>
+        </div>
+
+        <div class="vdb-grid">
+
+          <!-- LEFT: Similarity Search + Pattern Table -->
+          <div style="display:flex; flex-direction:column; gap:16px;">
+
+            <div class="vdb-card">
+              <div class="vdb-card-title">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="var(--green)" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><path d="M21 21l-4.35-4.35"></path></svg>
+                Cosine Similarity Search
+              </div>
+              <p style="font-size:12.5px; color:var(--ink-muted); margin-bottom:14px; line-height:1.5;">
+                Enter field sensor readings below. The vector engine normalizes them into a 6-dimensional vector and finds the top-5 nearest patterns using cosine similarity.
+              </p>
+              <div class="search-inputs">
+                <div class="form-group">
+                  <label>Soil Moisture (%)</label>
+                  <input type="number" id="vssMoisture" value="42.5" min="0" max="100" step="0.5" />
+                </div>
+                <div class="form-group">
+                  <label>Temperature (°C)</label>
+                  <input type="number" id="vssTemp" value="28" min="0" max="55" step="0.5" />
+                </div>
+                <div class="form-group">
+                  <label>Humidity (%)</label>
+                  <input type="number" id="vssHumidity" value="60" min="0" max="100" step="1" />
+                </div>
+                <div class="form-group">
+                  <label>Rain Probability (%)</label>
+                  <input type="number" id="vssRain" value="10" min="0" max="100" step="1" />
+                </div>
+              </div>
+              <div style="display:flex; gap:8px;">
+                <button class="btn btn-primary btn-sm" id="vssSearchBtn" onclick="runVectorSearch()">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><path d="M21 21l-4.35-4.35"></path></svg>
+                  Run Similarity Search
+                </button>
+                <button class="btn btn-outline btn-sm" onclick="loadLiveSensor()">Use Live Sensor</button>
+              </div>
+
+              <div class="vector-result-card" id="vssResult">
+                <div class="result-title" id="vssArchetypeName">Matched Archetype</div>
+                <div class="result-row"><span>Archetype Description</span><span id="vssArchDesc" style="max-width:220px; text-align:right; font-weight:400;"></span></div>
+                <div class="result-row"><span>Recommended Action</span><span id="vssAction"></span></div>
+                <div class="result-row"><span>Archetype Similarity</span><span id="vssSimilarity"></span></div>
+
+                <div style="font-size:11px; font-weight:600; color:var(--ink-muted); margin-top:12px; margin-bottom:4px; text-transform:uppercase; letter-spacing:.04em;">Query Feature Vector (normalized)</div>
+                <div class="dim-chart" id="vssDimChart"></div>
+
+                <div style="font-size:11px; font-weight:700; color:var(--ink-muted); margin-top:14px; margin-bottom:6px; text-transform:uppercase; letter-spacing:.04em;">Top-5 Nearest Neighbours</div>
+                <div class="neighbor-list" id="vssNeighbors"></div>
+              </div>
+            </div>
+
+            <div class="vdb-card">
+              <div class="vdb-card-title">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="var(--green)" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><path d="M3 9h18M9 21V9"></path></svg>
+                Indexed Pattern Archetypes (6 Centroids stored in DB)
+              </div>
+              <p style="font-size:12.5px; color:var(--ink-muted); margin-bottom:12px; line-height:1.5;">
+                The 8,000 raw training vectors live in JVM memory. These 6 archetype centroids are persisted to the <code>vector_patterns</code> SQL table as reference points.
+              </p>
+              <div class="vdb-table-wrap">
+                <table class="vdb-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Archetype Name</th>
+                      <th>Moisture</th>
+                      <th>Temp</th>
+                      <th>Humidity</th>
+                      <th>Rain</th>
+                      <th>Action</th>
+                      <th>Description</th>
+                    </tr>
+                  </thead>
+                  <tbody id="archetypeTableBody">
+                    <tr><td colspan="8" class="loading-state">Loading archetypes...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- RIGHT: Architecture info + Archetype Cards -->
+          <div style="display:flex; flex-direction:column; gap:16px;">
+
+            <div class="vdb-card">
+              <div class="vdb-card-title">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--blue)" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M12 16v-4M12 8h.01"></path></svg>
+                How the Vector DB Works
+              </div>
+              <div style="font-size:12.5px; color:var(--ink); line-height:1.65;">
+                <div style="margin-bottom:10px;">
+                  <strong>1. Feature Engineering (6D)</strong><br>
+                  Every sensor reading is mapped to a 6-dimensional vector:<br>
+                  <code>[moisture, temp, humidity, rain, ET_stress, drought_flag]</code>
+                </div>
+                <div style="margin-bottom:10px;">
+                  <strong>2. Normalization</strong><br>
+                  Min-max normalization is fitted on 8,000 training samples so each dimension lands in [0, 1].
+                </div>
+                <div style="margin-bottom:10px;">
+                  <strong>3. Cosine Similarity</strong><br>
+                  For a query vector <em>q</em> and stored vector <em>v</em>:<br>
+                  <code>sim(q,v) = (q·v) / (|q| × |v|)</code><br>
+                  Range: 0 (orthogonal) to 1 (identical).
+                </div>
+                <div style="margin-bottom:10px;">
+                  <strong>4. Weighted k-NN Vote (k=15)</strong><br>
+                  Top-15 neighbours vote by similarity<sup>4</sup> power weighting.
+                </div>
+                <div>
+                  <strong>5. Storage</strong><br>
+                  8,000 raw vectors: JVM heap (<code>ArrayList</code> in <code>VectorDatabase.java</code>).<br>
+                  6 archetype centroids: <code>vector_patterns</code> SQL table (H2 / PostgreSQL).
+                </div>
+              </div>
+            </div>
+
+            <div class="vdb-card">
+              <div class="vdb-card-title">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="var(--green)" stroke-width="2"><path d="M12 2L9.5 8.5C7.5 13.5 10 18 12 22C14 18 16.5 13.5 14.5 8.5L12 2Z"></path><path d="M12 22V10"></path></svg>
+                6 Agronomic Archetypes
+              </div>
+              <div class="archetype-list" id="archetypeCards">
+                <div class="loading-state">Loading...</div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="js/shared.js"></script>
+  <script src="js/api.js"></script>
+  <script>
+  (function() {
+    const ARCHETYPES = [
+      { name:"CRITICAL_WILTING_DROUGHT",        action:1, moisture:18, temp:36, humidity:35, rain:5,  desc:"Severe root-zone moisture depletion under high evaporative demand" },
+      { name:"HEAT_STRESS_IRRIGATE",             action:1, moisture:32, temp:38, humidity:40, rain:10, desc:"Elevated temperature and vapor pressure deficit requiring cooling irrigation" },
+      { name:"OPTIMAL_VEGETATIVE_HOLD",          action:0, moisture:52, temp:27, humidity:62, rain:15, desc:"Soil moisture comfortably within field capacity; healthy root uptake" },
+      { name:"HIGH_RAIN_PROBABILITY_HOLD",       action:0, moisture:38, temp:26, humidity:78, rain:75, desc:"Impending rainfall forecast eliminates artificial irrigation demand" },
+      { name:"SATURATED_ROOTZONE_HOLD",          action:0, moisture:72, temp:25, humidity:85, rain:40, desc:"Moisture near field capacity; risk of anaerobic root asphyxiation" },
+      { name:"MODERATE_MAINTENANCE_IRRIGATE",    action:1, moisture:28, temp:31, humidity:48, rain:15, desc:"Gradual depletion approaching management allowed depletion (MAD)" },
+    ];
+
+    function init() {
+      if (typeof AgroPulse !== "undefined" && AgroPulse.initShell) {
+        AgroPulse.initShell("vector", "Vector Database", "6D k-NN cosine similarity engine — 8,000 indexed agronomic patterns.");
+      }
+      renderArchetypeTable();
+      renderArchetypeCards();
+    }
+
+    function renderArchetypeTable() {
+      const tbody = document.getElementById("archetypeTableBody");
+      if (!tbody) return;
+      tbody.innerHTML = ARCHETYPES.map((a, i) => `
+        <tr>
+          <td style="color:var(--ink-muted); font-size:11px;">${i+1}</td>
+          <td><span class="archetype-tag" title="${a.name}">${a.name.replace(/_/g,' ')}</span></td>
+          <td>${a.moisture}%</td>
+          <td>${a.temp}°C</td>
+          <td>${a.humidity}%</td>
+          <td>${a.rain}%</td>
+          <td><span class="label-pill ${a.action===1?'label-irrigate':'label-hold'}">${a.action===1?'IRRIGATE':'HOLD'}</span></td>
+          <td style="font-size:11.5px; color:var(--ink-muted); max-width:200px;">${a.desc}</td>
+        </tr>
+      `).join("");
+    }
+
+    function renderArchetypeCards() {
+      const container = document.getElementById("archetypeCards");
+      if (!container) return;
+      const colors = ["#15803D","#15803D","#1D4ED8","#1D4ED8","#1D4ED8","#15803D"];
+      container.innerHTML = ARCHETYPES.map((a, i) => `
+        <div class="archetype-item" style="border-left:3px solid ${colors[i]};">
+          <div class="arch-name">${a.name.replace(/_/g,' ')}</div>
+          <div class="arch-desc">${a.desc}</div>
+          <div class="arch-sensors">
+            <span class="arch-pill">${a.moisture}% moisture</span>
+            <span class="arch-pill">${a.temp}°C</span>
+            <span class="arch-pill">${a.humidity}% hum</span>
+            <span class="arch-pill">${a.rain}% rain</span>
+            <span class="arch-pill label-pill ${a.action===1?'label-irrigate':'label-hold'}">${a.action===1?'IRRIGATE':'HOLD'}</span>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    window.loadLiveSensor = async function() {
+      try {
+        const s = await AgroPulse.api.getLatestSensorReading();
+        if (s) {
+          document.getElementById("vssMoisture").value = (s.soil_moisture || 42.5).toFixed(1);
+          document.getElementById("vssTemp").value     = (s.temperature   || 28).toFixed(1);
+          document.getElementById("vssHumidity").value = (s.humidity       || 60).toFixed(0);
+          document.getElementById("vssRain").value     = (s.rainfall_prob  || 10).toFixed(0);
+          if (typeof AgroPulse.showToast === "function")
+            AgroPulse.showToast("Live sensor values loaded.", "success");
+        }
+      } catch(e) {
+        if (typeof AgroPulse.showToast === "function")
+          AgroPulse.showToast("Could not load live sensor: " + e.message, "warning");
+      }
+    };
+
+    window.runVectorSearch = async function() {
+      const btn = document.getElementById("vssSearchBtn");
+      btn.disabled = true;
+      btn.textContent = "Searching...";
+
+      const moisture = parseFloat(document.getElementById("vssMoisture").value) || 42.5;
+      const temp     = parseFloat(document.getElementById("vssTemp").value)     || 28;
+      const humidity = parseFloat(document.getElementById("vssHumidity").value) || 60;
+      const rain     = parseFloat(document.getElementById("vssRain").value)     || 10;
+
+      try {
+        const res = await AgroPulse.apiFetch(
+          `/api/irrigation/vector-search?soil_moisture=${moisture}&temperature=${temp}&humidity=${humidity}&rainfall_prob=${rain}`
+        );
+
+        const kpiV = document.getElementById("kpiVectors");
+        if (kpiV && res.total_vectors_indexed) kpiV.textContent = Number(res.total_vectors_indexed).toLocaleString();
+        const kpiA = document.getElementById("kpiAccuracy");
+        if (kpiA && res.vector_metrics && res.vector_metrics.accuracy)
+          kpiA.textContent = (res.vector_metrics.accuracy * 100).toFixed(1) + "%";
+
+        const card = document.getElementById("vssResult");
+        card.style.display = "block";
+
+        const arch = res.matched_archetype || {};
+        document.getElementById("vssArchetypeName").textContent = (arch.name || "Unknown").replace(/_/g,' ');
+        document.getElementById("vssArchDesc").textContent = arch.description || "";
+        document.getElementById("vssAction").innerHTML = `<span class="label-pill ${arch.recommended_action==='IRRIGATE'?'label-irrigate':'label-hold'}">${arch.recommended_action||'—'}</span>`;
+        document.getElementById("vssSimilarity").textContent = (arch.similarity_pct || 0).toFixed(1) + "% cosine";
+
+        const etStress = (temp + 5) / Math.max(humidity, 10);
+        const droughtFlag = (moisture < 35 && rain < 40) ? 1 : 0;
+        const rawVec = [moisture, temp, humidity, rain, etStress * 100, droughtFlag * 100];
+        const dimLabels = ["Moisture", "Temp", "Humidity", "Rain", "ET Stress", "Drought"];
+        const dimColors = ["#0F8A4B","#D97706","#0D7E8C","#3B82F6","#F59E0B","#EF4444"];
+        const maxVals = [100, 55, 100, 100, 100, 100];
+        const dimChart = document.getElementById("vssDimChart");
+        dimChart.innerHTML = rawVec.map((v, i) => {
+          const h = Math.round((v / maxVals[i]) * 50);
+          return `<div class="dim-bar-col">
+            <div class="dim-bar" style="height:${h}px; background:${dimColors[i]}; width:100%;"></div>
+            <div class="dim-label" style="color:${dimColors[i]};">${dimLabels[i]}</div>
+          </div>`;
+        }).join("");
+
+        const neighbors = res.top_similar_patterns || [];
+        const neighborsEl = document.getElementById("vssNeighbors");
+        if (neighbors.length === 0) {
+          neighborsEl.innerHTML = `<div style="color:var(--ink-muted); font-size:12px;">No neighbours returned.</div>`;
+        } else {
+          neighborsEl.innerHTML = neighbors.map((n, idx) => {
+            const p = n.pattern || {};
+            const sim = (n.similarity_pct || 0).toFixed(1);
+            const col = sim >= 95 ? "#15803D" : sim >= 85 ? "#0D7E8C" : "#D97706";
+            return `<div class="neighbor-row">
+              <span style="color:var(--ink-muted); font-size:11px;">#${idx+1}</span>
+              <span class="label-pill ${p.label==='IRRIGATE'?'label-irrigate':'label-hold'}">${p.label||'—'}</span>
+              <span style="font-size:11px;" title="${(p.archetype||'').replace(/_/g,' ')}" class="archetype-tag">${(p.archetype||'').replace(/_/g,' ')}</span>
+              <span style="font-weight:700; color:${col};">${sim}%</span>
+            </div>`;
+          }).join("");
+        }
+
+      } catch(e) {
+        const card = document.getElementById("vssResult");
+        card.style.display = "block";
+        card.innerHTML = `<div class="error-state">Vector search failed: ${e.message}</div>`;
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><path d="M21 21l-4.35-4.35"></path></svg> Run Similarity Search`;
+      }
+    };
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", init);
+    } else {
+      init();
+    }
+  })();
+  </script>
+</body>
+</html>
