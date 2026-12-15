@@ -1,204 +1,220 @@
-# Smart Irrigation System for Precision Farming (Java + ML)
+# Smart Irrigation System
 
-A full-stack mini project: a Java backend (embedded SQLite database + a
-self-contained Machine Learning model) and an HTML/CSS/JS frontend with
-signup/login, a dashboard, sensor monitoring, irrigation control, crop
-management, and weather.
+A full-stack precision irrigation application built with Java 25, Maven,
+HTML, CSS, and JavaScript. It includes sensor monitoring, irrigation
+predictions, crop management, weather data, password reset by email,
+administration tools, a chatbot, and text-to-speech.
 
----
+## Features
 
-## 1. What's inside
+- User registration, login, logout, roles, sessions, and password reset
+- Soil moisture, temperature, humidity, and rainfall sensor readings
+- Random Forest irrigation predictions with agronomic safety overrides
+- Logistic Regression, Random Forest, and vector-search model comparisons
+- Crop creation, listing, updating, and deletion
+- Live weather lookup using Open-Meteo
+- Protected admin statistics, users, and audit logs
+- Verified inbound telemetry webhooks
+- AI chat with a local Tamil/English fallback
+- Responsive PWA frontend with offline service-worker support
 
+## Technology
+
+| Area | Technology |
+|---|---|
+| Backend | Java 25, JDK HTTP server |
+| Build | Maven |
+| Database | PostgreSQL/Supabase or embedded H2 |
+| Password security | BCrypt |
+| Machine learning | Logistic Regression, Random Forest, and vector search |
+| Frontend | HTML5, CSS3, vanilla JavaScript |
+| Email | Jakarta Mail/Angus Mail with SMTP |
+| Deployment | Docker, Docker Compose, and Nginx |
+
+## Project Structure
+
+```text
+smart-irrigation-system-java/
+|-- pom.xml
+|-- backend-java/
+|   |-- pom.xml
+|   |-- Dockerfile
+|   |-- docker-compose.yml
+|   |-- .env.example
+|   |-- public/                 Frontend pages, CSS, JavaScript, and PWA assets
+|   |-- src/main/java/com/smartirrigation/
+|   |   |-- App.java             Application entry point and routes
+|   |   |-- Database.java        PostgreSQL/H2 connection and schema setup
+|   |   |-- handlers/            REST API and static-file handlers
+|   |   |-- model/               Irrigation and vector models
+|   |   `-- util/                JSON, email, and NLP utilities
+|   `-- src/test/java/com/smartirrigation/
+`-- database/
+    `-- training_dataset.csv
 ```
-smart-irrigation-system/
-└── backend-java/
-    ├── pom.xml                     Maven build file (one dependency: sqlite-jdbc)
-    ├── src/main/java/com/smartirrigation/
-    │   ├── App.java                 Main entry point - starts the server
-    │   ├── Database.java             Embedded SQLite setup + password hashing
-    │   ├── SessionManager.java       Simple in-memory login sessions/tokens
-    │   ├── model/
-    │   │   └── IrrigationModel.java  ML model (logistic regression, trained at startup)
-    │   ├── handlers/                 One class per feature (API endpoints)
-    │   │   ├── AuthHandler.java      signup / login / logout
-    │   │   ├── SensorHandler.java    sensor readings (simulate / latest / history)
-    │   │   ├── IrrigationHandler.java ML prediction + manual control
-    │   │   ├── CropHandler.java      crop records (add / list / delete)
-    │   │   ├── WeatherHandler.java   live weather via Open-Meteo (free, no API key)
-    │   │   ├── StaticFileHandler.java serves the frontend files
-    │   │   └── BaseHandler.java      shared helpers (JSON responses, auth check)
-    │   └── util/Json.java            tiny JSON build/parse helper (no external library)
-    └── public/                      the frontend (open these pages in a browser)
-        ├── login.html
-        ├── signup.html
-        ├── dashboard.html
-        ├── sensors.html
-        ├── irrigation.html
-        ├── crops.html
-        ├── weather.html
-        ├── css/style.css
-        └── js/common.js
+
+## Prerequisites
+
+- JDK 25
+- Maven 3.9 or newer
+- Docker and Docker Compose for container deployment
+- A PostgreSQL/Supabase database for shared or production use
+
+Check the local tools:
+
+```powershell
+java -version
+mvn -version
+docker --version
 ```
 
-The backend serves **both** the REST API and the frontend files, so once it's
-running you only need one URL: `http://localhost:5000/`.
+## Local Setup
 
-### Run two instances behind a load balancer
+### 1. Configure the environment
 
-Docker Compose can run two backend instances behind Nginx, with the public
-application URL at `http://localhost:8080/`. Each backend uses the same
-PostgreSQL database, and Nginx uses client-IP affinity because login sessions
-are stored in memory by each Java process.
+Copy the example file in `backend-java/`:
 
-Set `DB_URL`, `DB_USER`, and `DB_PASSWORD` in `backend-java/.env` to a shared,
-reachable PostgreSQL database, then from `backend-java/` run:
+```powershell
+cd backend-java
+Copy-Item .env.example 
+```
 
-```sh
+For a local run, the database can run in embedded H2 mode without database
+configuration. Configure `DB_URL`, `DB_USER`, and `DB_PASSWORD` when a
+PostgreSQL database is required. Do not commit `.env` or real credentials.
+
+Optional environment variables:
+
+| Variable | Purpose |
+|---|---|
+| `PORT` | HTTP server port; default is `5000` |
+| `FORCE_LOCAL_DB` | Force the embedded H2 database |
+| `REQUIRE_REMOTE_DB` | Prevent fallback to H2 when remote database access is required |
+| `LOCAL_DB_URL` | Override the local H2 JDBC URL |
+| `SMTP_HOST`, `SMTP_PORT` | SMTP server settings |
+| `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | SMTP credentials and sender |
+| `GEMINI_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY` | Optional AI provider API keys |
+| `WEBHOOK_SECRET` | HMAC secret for telemetry webhooks |
+| `ADMIN_SECRET_KEY` | Admin bootstrap secret |
+| `DEBUG_VECTORS` | Enable `/debug/vectors` |
+
+If SMTP or an AI provider is not configured, the application uses its built-in
+development/email fallback or local NLP chat engine.
+
+### 2. Run with Maven
+
+From the repository root:
+
+```powershell
+mvn -pl backend-java -am clean package
+mvn -pl backend-java -am exec:java -Dexec.mainClass="com.smartirrigation.App"
+```
+
+Alternatively, build and run the standalone JAR from `backend-java/`:
+
+```powershell
+cd backend-java
+mvn clean package
+java -jar target/smart-irrigation-backend.jar
+```
+
+Open:
+
+- Application: http://localhost:5000/
+- Default frontend route: http://localhost:5000/index.html
+
+Set another port with `PORT`:
+
+```powershell
+$env:PORT="8081"
+java -jar target/smart-irrigation-backend.jar
+```
+
+## Docker Deployment
+
+The Compose configuration starts two Java backend containers and an Nginx
+load balancer on port `8080`.
+
+In `backend-java/.env`, set:
+
+```text
+DB_URL=jdbc:postgresql://host:5432/database
+DB_USER=database_user
+DB_PASSWORD=database_password
+```
+
+Then start the stack:
+
+```powershell
+cd backend-java
 docker compose up --build
 ```
 
-The Compose setup requires these database settings and fails startup rather
-than silently using separate local H2 databases if PostgreSQL is unreachable.
-Nginx uses client-IP affinity because login sessions are stored in memory by
-each Java process. Keep database credentials private. For local development
-without Docker, the app still defaults to port `5000`; set the `PORT`
-environment variable to choose another port.
+Open http://localhost:8080/. Nginx uses client-IP affinity because some
+application sessions are process-local.
 
----
+Stop the stack:
 
-## 2. How the ML model works
+```powershell
+docker compose down
+```
 
-`IrrigationModel.java` is a **logistic regression classifier written from
-scratch in plain Java** (no scikit-learn/Weka — this is intentional, so the
-whole project has zero external ML library dependency).
+## Database Behavior
 
-- At server startup, it generates 3,000 synthetic-but-realistic training
-  samples of `(soil moisture, temperature, humidity, rainfall probability)`
-  and trains itself using batch gradient descent.
-- The label rule mimics real agronomy heuristics: low soil moisture pushes
-  toward "irrigate", high rainfall probability pushes toward "don't irrigate",
-  high temperature / low humidity (faster evapotranspiration) nudges toward
-  irrigating sooner.
-- `/api/irrigation/predict` takes the **latest real sensor reading** from the
-  database and asks the trained model whether to turn irrigation ON or OFF,
-  along with a confidence score. Every prediction is logged to the
-  `irrigation_logs` table.
+- PostgreSQL is used when `DB_URL` is configured and reachable.
+- H2 is used as an embedded fallback for local development unless
+  `REQUIRE_REMOTE_DB=true`.
+- The embedded database is stored as `smart_irrigation_local.mv.db` relative
+  to the working directory.
+- The application initializes required tables and schema additions at startup.
 
----
+To force H2 for tests or local work:
 
-## 3. Prerequisites
+```powershell
+$env:FORCE_LOCAL_DB="true"
+java -jar target/smart-irrigation-backend.jar
+```
 
-Install these once:
+## Tests
 
-1. **Java Development Kit (JDK) 17 or newer**
-   Check with: `java -version`
-   Download: https://adoptium.net (Temurin is a good free option)
+Run all backend tests:
 
-2. **Maven** (builds the project and downloads the one dependency it needs)
-   Check with: `mvn -version`
-   Download: https://maven.apache.org/download.cgi
+```powershell
+mvn -pl backend-java test
+```
 
-3. **VS Code** with these extensions:
-   - "Extension Pack for Java" (by Microsoft) — gives you Java IntelliSense, debugging, and a Run button
-   - (Maven support is bundled inside the Java Extension Pack)
+## Main API Routes
 
-You need an internet connection the first time you build (Maven downloads
-`sqlite-jdbc`), and whenever you use the Weather page (it calls the free
-Open-Meteo API).
-
----
-
-## 4. Step-by-step setup in VS Code
-
-1. **Download and unzip** the project, then open the `backend-java` folder
-   in VS Code (`File > Open Folder...` → select `backend-java`).
-
-2. VS Code will detect the Maven project automatically (you'll see a
-   notification / the Java extension indexing the project). Wait for it to
-   finish — this also downloads the `sqlite-jdbc` dependency.
-
-3. **Run the app** — either:
-   - Open `src/main/java/com/smartirrigation/App.java` and click the
-     **Run** button that appears above the `main` method, **or**
-   - Open a terminal in VS Code (`Terminal > New Terminal`) and run:
-     ```
-     mvn compile exec:java -Dexec.mainClass="com.smartirrigation.App"
-     ```
-   - Or build a single runnable jar and run that:
-     ```
-     mvn package
-     java -jar target/smart-irrigation-backend.jar
-     ```
-
-4. You should see in the terminal:
-   ```
-   [Database] SQLite initialized at database/smart_irrigation.db
-   [IrrigationModel] Logistic regression trained on 3000 synthetic samples.
-   =================================================
-    Smart Irrigation System backend running
-    Open: http://localhost:5000/
-   =================================================
-   ```
-
-5. **Open your browser** to **http://localhost:5000/** — this loads the
-   login page.
-
-6. Click **Sign up**, create an account, then log in. You'll land on the
-   **Dashboard**.
-
----
-
-## 5. Using the app
-
-| Page | What it does |
+| Route | Purpose |
 |---|---|
-| **Sign Up / Login** | Create an account and log in (passwords are salted + SHA-256 hashed, sessions use a bearer token) |
-| **Dashboard** | Overview cards for the latest sensor reading, irrigation status, recent activity, and your crops |
-| **Sensor Monitoring** | Click "Simulate New Reading" to generate a new soil moisture / temperature / humidity / rainfall reading (stands in for real hardware sensors) and view reading history |
-| **Irrigation Control** | Click "Run ML Prediction" to let the trained model decide ON/OFF from the latest sensor reading, or use the manual ON/OFF buttons; full history is logged below |
-| **Crops** | Add/delete crop records (name, area in acres, planting date, notes) |
-| **Weather** | Type a city name and fetch live temperature, humidity, rainfall probability, and wind speed from Open-Meteo (needs internet; no API key required) |
+| `/api/signup`, `/api/login`, `/api/logout` | Authentication |
+| `/api/auth/me` | Current authenticated user |
+| `/api/auth/forgot-password/*` | Request and verify password-reset OTP |
+| `/api/sensors/latest`, `/api/sensors/history` | Sensor data |
+| `/api/sensors/simulate` | Generate a simulated sensor reading |
+| `/api/irrigation/predict` | Predict irrigation state |
+| `/api/irrigation/toggle`, `/api/irrigation/status` | Manual irrigation control |
+| `/api/irrigation/history`, `/api/irrigation/model` | Irrigation logs and model details |
+| `/api/irrigation/vector-search` | Vector-similarity lookup |
+| `/api/crops`, `/api/crops/{id}` | Crop collection and item operations |
+| `/api/weather` | Live weather lookup |
+| `/api/chat`, `/api/tts` | Chat assistant and speech output |
+| `/api/admin/users`, `/api/admin/stats`, `/api/admin/audit-logs` | Admin operations |
+| `/api/webhooks/telemetry` | HMAC-verified telemetry webhook |
 
----
+Most data and action endpoints require authentication. Admin endpoints require
+an admin role.
 
-## 6. Database
+## Machine Learning
 
-The database is a single file created automatically the first time you run
-the app: `backend-java/database/smart_irrigation.db` (SQLite). Nothing to
-install or configure — it's fully embedded in the Java process.
+The irrigation model is trained at startup:
 
-Tables: `users`, `sensors`, `crops`, `irrigation_logs`.
+- Generates 10,000 synthetic, FAO-56-inspired samples
+- Uses an 80/20 shuffled training/test split
+- Compares Logistic Regression, Random Forest, and vector search
+- Uses the Random Forest as the active model
+- Applies moisture and rainfall safety limits to predictions
+- Exports a training dataset to `database/` and `public/`
 
-To reset all data, stop the app and delete the `database/` folder — it will
-be recreated empty on the next run.
-
----
-
-## 7. Troubleshooting
-
-- **"Port 5000 already in use"** — another program is using port 5000, or a
-  previous run of the app is still active. Stop it, or change `PORT` at the
-  top of `App.java`.
-- **Weather page shows an error** — check your internet connection; the
-  Weather page calls `open-meteo.com` and `geocoding-api.open-meteo.com`
-  directly, so if your network blocks those domains it will fail.
-- **Maven can't download sqlite-jdbc** — you need an internet connection the
-  first time you build; after that Maven caches it locally (`~/.m2`).
-- **"401 Not authenticated" errors in the browser console** — your session
-  token expired or the server restarted (tokens are in-memory and reset on
-  restart). Just log in again.
-
----
-
-## 8. Notes for your project report
-
-- **Backend**: Java (plain JDK `HttpServer`, no external web framework),
-  embedded SQLite database via JDBC, REST-style JSON API.
-- **Machine Learning**: logistic regression implemented from scratch in
-  Java, trained via batch gradient descent on synthetic agronomic data,
-  used for real-time irrigation ON/OFF decisions with confidence scoring.
-- **Frontend**: HTML5, CSS3, vanilla JavaScript (fetch API), no frameworks.
-- **Auth**: SHA-256 password hashing with per-user random salt, bearer-token
-  sessions.
-- **External integration**: Open-Meteo REST API for live weather (free,
-  keyless).
+The model is an educational decision-support system and does not replace
+validated agronomy or field calibration.

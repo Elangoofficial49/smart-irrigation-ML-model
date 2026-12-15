@@ -68,7 +68,7 @@ public class Database {
             useLocalFallback = true;
             return DriverManager.getConnection(localUrl(), LOCAL_USER, LOCAL_PASSWORD);
         }
-    }
+    } 
 
     /** Tests and CI set this so model startup never opens the configured remote database. */
     private static boolean forceLocalDb() {
