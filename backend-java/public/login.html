@@ -932,7 +932,7 @@
           method: "POST",
           body: JSON.stringify({ username, password })
         });
-        saveSession(data.token, data.username);
+        saveSession(data.token, data.username, data.role);
         showToast("Login successful! Redirecting...", "success");
         setTimeout(() => {
           window.location.href = "dashboard.html";

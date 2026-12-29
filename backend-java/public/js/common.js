@@ -16,14 +16,16 @@ function getUsername() {
   return localStorage.getItem("username") || "Operator";
 }
 
-function saveSession(token, username) {
+function saveSession(token, username, role) {
   localStorage.setItem("token", token);
   localStorage.setItem("username", username);
+  localStorage.setItem("role", role || "operator");
 }
 
 function clearSession() {
   localStorage.removeItem("token");
   localStorage.removeItem("username");
+  localStorage.removeItem("role");
 }
 
 /** Redirects 1-to-1 to login.html if user is not authenticated */
@@ -219,30 +221,36 @@ function initLayout(activePage) {
 
 /** Check if current user is admin and conditionally render Admin link */
 async function checkAndDisplayAdminNav() {
-  try {
-    const me = await apiFetch("/api/auth/me");
-    if (me && me.is_admin) {
-      const nav = document.querySelector(".sidebar-nav");
-      if (nav && !document.querySelector('a[data-page="admin"]')) {
-        const sec = document.createElement("div");
-        sec.className = "nav-section-label";
-        sec.textContent = "Administration";
-        const link = document.createElement("a");
-        link.href = "admin.html";
-        link.className = "nav-item";
-        link.dataset.page = "admin";
-        link.title = "Admin Console";
-        link.innerHTML = '<i class="fa-solid fa-shield-halved" aria-hidden="true"></i> <span>Admin Console</span>';
-        nav.appendChild(sec);
-        nav.appendChild(link);
-      }
-      const roleBadge = document.querySelector(".user-role");
-      if (roleBadge) {
-        roleBadge.textContent = "Administrator";
-      }
+  let role = localStorage.getItem("role");
+  if (role === null) {
+    try {
+      const me = await apiFetch("/api/auth/me");
+      role = me && me.is_admin ? "admin" : "operator";
+      localStorage.setItem("role", role);
+    } catch (e) {
+      return;
     }
-  } catch (e) {
-    /* ignore session verification error during background nav enhancement */
+  }
+
+  if (role !== "admin") return;
+
+  const nav = document.querySelector(".sidebar-nav");
+  if (nav && !document.querySelector('a[data-page="admin"]')) {
+    const sec = document.createElement("div");
+    sec.className = "nav-section-label";
+    sec.textContent = "Administration";
+    const link = document.createElement("a");
+    link.href = "admin.html";
+    link.className = "nav-item";
+    link.dataset.page = "admin";
+    link.title = "Admin Console";
+    link.innerHTML = '<i class="fa-solid fa-shield-halved" aria-hidden="true"></i> <span>Admin Console</span>';
+    nav.appendChild(sec);
+    nav.appendChild(link);
+  }
+  const roleBadge = document.querySelector(".user-role");
+  if (roleBadge) {
+    roleBadge.textContent = "Administrator";
   }
 }
 
