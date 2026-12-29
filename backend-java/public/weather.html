@@ -15,7 +15,6 @@
   <link rel="shortcut icon" href="favicon.ico" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
   <link rel="stylesheet" href="css/style.css?v=6" />
-  <script defer src="js/loading.js"></script>
 </head>
 <body>
   <div class="app-layout">
@@ -235,9 +234,8 @@
   <script src="js/common.js"></script>
   <script src="js/ai-assistant.js"></script>
   <script>
-    requireAuth().then((authorized) => {
-      if (authorized) initLayout("weather");
-    });
+    requireAuth();
+    initLayout("weather");
 
     document.getElementById("cityInput").addEventListener("keydown", (e) => {
       if (e.key === "Enter") {

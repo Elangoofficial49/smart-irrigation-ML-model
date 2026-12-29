@@ -43,7 +43,9 @@
    * Initialize
    */
   async function init() {
-    if (typeof AgroPulse.requireAuth === "function" && !(await AgroPulse.requireAuth())) return;
+    if (typeof AgroPulse.requireAuth === "function") {
+      AgroPulse.requireAuth();
+    }
 
     // 1. Initialize Shell & Navigation
     AgroPulse.initShell(
@@ -257,9 +259,7 @@
 
     try {
       // 1. Fetch Latest Reading
-      const latestRequest = AgroPulse.api.getLatestSensorReading();
-      const historyRequest = AgroPulse.api.getSensorHistory(200);
-      const [latest, history] = await Promise.all([latestRequest, historyRequest]);
+      const latest = await AgroPulse.api.getLatestSensorReading();
 
       // Track previous reading for trend arrow calculations
       if (currentReading && latest && currentReading.id !== latest.id) {
@@ -269,6 +269,7 @@
       isStale = false;
 
       // 2. Fetch Historical Records
+      const history = await AgroPulse.api.getSensorHistory(200);
       if (Array.isArray(history) && history.length > 0) {
         cachedReadings = history.slice(0, 200); // Cap points at 200 items in memory
       } else if (latest) {

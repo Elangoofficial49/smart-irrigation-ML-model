@@ -14,11 +14,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
   <!-- Shared Styles -->
   <link rel="stylesheet" href="css/shared.css" />
-  <script defer src="js/loading.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
     .prediction-container {
       display: flex;
@@ -217,7 +216,6 @@
       let useLive = true;
 
       document.addEventListener("DOMContentLoaded", async () => {
-        if (!(await AgroPulse.requireAuth())) return;
         AgroPulse.initShell("prediction", "ML Prediction", "Random Forest inference engine for automated evapotranspiration irrigation decisions.");
 
         const toggleBtn = document.getElementById("useLiveToggle");
@@ -259,7 +257,8 @@
           if (useLive) loadLiveData();
         });
 
-        await Promise.all([loadLiveData(), loadModelInfo()]);
+        await loadLiveData();
+        await loadModelInfo();
         document.getElementById("confidenceScoreVal").textContent = "--";
       });
 
