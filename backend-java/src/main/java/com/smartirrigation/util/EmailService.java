@@ -85,13 +85,14 @@ public class EmailService {
                 .build();
 
         try {
-            HttpResponse<Void> response = httpClient.send(request, HttpResponse.BodyHandlers.discarding());
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             if (response.statusCode() >= 200 && response.statusCode() < 300) {
                 System.out.println("[EmailService] Brevo accepted the password reset email request.");
                 return new EmailResult(true, false, "Brevo accepted the email request");
             }
 
-            System.err.println("[EmailService] Brevo API returned HTTP " + response.statusCode() + ".");
+            System.err.println("[EmailService] Brevo API returned HTTP " + response.statusCode()
+                    + ": " + safeProviderError(response.body()));
             return new EmailResult(false, false, "Brevo API request failed (HTTP " + response.statusCode() + ")");
         } catch (IOException e) {
             System.err.println("[EmailService] Brevo API request failed: " + e.getClass().getSimpleName());
@@ -111,6 +112,13 @@ public class EmailService {
             return sender.substring(start + 1, end).trim();
         }
         return sender.trim();
+    }
+
+    private static String safeProviderError(String body) {
+        if (body == null || body.isBlank()) return "no error details returned";
+        String redacted = body.replaceAll("(?i)[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", "[email]");
+        redacted = redacted.replaceAll("[\\r\\n\\t]+", " ").trim();
+        return redacted.length() <= 1000 ? redacted : redacted.substring(0, 1000) + "...";
     }
 
     static String configValue(String name, String defaultValue, Dotenv dotenv) {
