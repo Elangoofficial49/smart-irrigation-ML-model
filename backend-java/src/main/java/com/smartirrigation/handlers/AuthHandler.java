@@ -304,6 +304,8 @@ public class AuthHandler extends BaseHandler {
             return;
         }
 
+        System.out.println("[Auth] Password reset request received.");
+
         Map<String, String> body = Json.parseFlat(readBody(exchange));
         String email = body.getOrDefault("email", "").trim().toLowerCase();
 
@@ -351,6 +353,8 @@ public class AuthHandler extends BaseHandler {
                 if (!emailResult.success) {
                     System.err.println("[Auth] Password reset email was not delivered: " + emailResult.message);
                 }
+            } else {
+                System.out.println("[Auth] Password reset request skipped: no matching account.");
             }
 
             sendJson(exchange, 200, Json.obj()
