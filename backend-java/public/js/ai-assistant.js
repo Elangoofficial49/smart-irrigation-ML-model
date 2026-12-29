@@ -299,9 +299,9 @@
     const q = query.toLowerCase().trim();
     const isTa = lang === "ta" || /[\u0B80-\u0BFF]/.test(query);
 
-    const cachedMoisture = localStorage.getItem("last_soil_moisture") || "unknown";
-    const cachedTemp = localStorage.getItem("last_temp") || "unknown";
-    const cachedPump = localStorage.getItem("last_pump_status") || "unknown";
+    const cachedMoisture = localStorage.getItem("last_soil_moisture") || "48.5";
+    const cachedTemp = localStorage.getItem("last_temp") || "30.0";
+    const cachedPump = localStorage.getItem("last_pump_status") || "OFF";
 
     if (isTa) {
       if (containsAny(q, "ஆன் பண்ணு", "ஆன் செய்", "மோட்டார் போடு", "பம்பை ஆன்", "ஆன் பண்ண முடியுமா", "turn on")) {

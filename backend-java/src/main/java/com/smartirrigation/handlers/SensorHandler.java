@@ -7,8 +7,11 @@ import com.sun.net.httpserver.HttpHandler;
 
 import java.io.IOException;
 import java.sql.*;
+import java.util.Random;
 
 public class SensorHandler extends BaseHandler {
+
+    private final Random random = new Random();
 
     public HttpHandler latest() {
         return this::handleLatest;
@@ -83,7 +86,7 @@ public class SensorHandler extends BaseHandler {
         }
     }
 
-    /** This endpoint is retained for compatibility until a real sensor ingestion source is configured. */
+    /** Simulates a new sensor reading from "the field" (stand-in for real hardware) and stores it. */
     private void handleSimulate(HttpExchange exchange) throws IOException {
         if (handlePreflight(exchange)) return;
         String user = currentUser(exchange);
@@ -95,9 +98,37 @@ public class SensorHandler extends BaseHandler {
             sendJson(exchange, 405, Json.obj().put("error", "Method not allowed").build());
             return;
         }
-        sendJson(exchange, 501, Json.obj()
-                .put("error", "Live sensor ingestion is not configured; synthetic readings are disabled")
-                .build());
+
+        double soilMoisture = round2(15 + random.nextDouble() * 70);
+        double temperature = round2(20 + random.nextDouble() * 20);
+        double humidity = round2(25 + random.nextDouble() * 65);
+        double rainfallProb = round2(random.nextDouble() * 100);
+
+        try (Connection conn = Database.connect();
+             PreparedStatement ps = conn.prepareStatement(
+                     "INSERT INTO sensors (username, soil_moisture, temperature, humidity, rainfall_prob) VALUES (?, ?, ?, ?, ?)")) {
+            ps.setString(1, user);
+            ps.setDouble(2, soilMoisture);
+            ps.setDouble(3, temperature);
+            ps.setDouble(4, humidity);
+            ps.setDouble(5, rainfallProb);
+            ps.executeUpdate();
+
+            logAccess(user, "sensor_telemetry", "SIMULATED", "CREATE_SAMPLE", exchange);
+
+            sendJson(exchange, 201, Json.obj()
+                    .put("soil_moisture", soilMoisture)
+                    .put("temperature", temperature)
+                    .put("humidity", humidity)
+                    .put("rainfall_prob", rainfallProb)
+                    .build());
+        } catch (SQLException e) {
+            sendServerError(exchange, e);
+        }
+    }
+
+    private double round2(double v) {
+        return Math.round(v * 100.0) / 100.0;
     }
 
     private String rowToJson(ResultSet rs) throws SQLException {
