@@ -10,6 +10,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
+import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
@@ -154,6 +155,9 @@ public class AuthHandler extends BaseHandler {
             sendJson(exchange, 400, Json.obj().put("error", "Username can only contain alphanumeric characters, dots, dashes, and underscores").build());
             return;
         }
+        // Usernames are case-insensitive identities. Store one canonical form so
+        // the existing UNIQUE constraint also closes concurrent signup races.
+        username = username.toLowerCase(Locale.ROOT);
         if (email.isEmpty() || !EMAIL_PATTERN.matcher(email).matches() || email.length() > 100) {
             sendJson(exchange, 400, Json.obj().put("error", "A valid email address is required (max 100 chars)").build());
             return;
@@ -210,7 +214,8 @@ public class AuthHandler extends BaseHandler {
             }
         } catch (SQLException e) {
             String msg = e.getMessage() != null ? e.getMessage() : "";
-            if (msg.toLowerCase().contains("unique") || msg.contains("idx_users_email")) {
+            if ("23505".equals(e.getSQLState()) || msg.toLowerCase(Locale.ROOT).contains("unique")
+                    || msg.contains("idx_users_email")) {
                 sendJson(exchange, 409, Json.obj().put("error", "Username or email already exists").build());
             } else {
                 sendServerError(exchange, e);
@@ -239,7 +244,7 @@ public class AuthHandler extends BaseHandler {
 
         try (Connection conn = Database.connect();
              PreparedStatement ps = conn.prepareStatement(
-                     "SELECT username, password_hash, salt, role FROM users WHERE username = ? OR email = ?")) {
+                     "SELECT username, password_hash, salt, role FROM users WHERE LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)")) {
             ps.setString(1, identifier);
             ps.setString(2, identifier.toLowerCase());
             try (ResultSet rs = ps.executeQuery()) {
