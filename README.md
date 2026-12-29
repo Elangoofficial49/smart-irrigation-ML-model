@@ -50,7 +50,7 @@ fallback, text-to-speech, and installable PWA support.
 | Persistence | PostgreSQL for shared deployments; embedded H2 for local development |
 | Machine learning | Random Forest, Logistic Regression, and vector similarity |
 | Authentication | Session-based authentication and BCrypt password hashing |
-| Email | Jakarta Mail / Angus Mail over SMTP |
+| Email | Brevo transactional email API |
 | Build and tests | Maven, JUnit 5 |
 | Hosting | Render Blueprint and Docker |
 
@@ -111,8 +111,9 @@ precedence over local `.env` values.
 | `FORCE_LOCAL_DB` | Force embedded H2; useful for local work and tests. |
 | `LOCAL_DB_URL` | Optional H2 JDBC URL override. |
 | `TRUST_PROXY` | Trust forwarded client IP headers when behind a proxy. |
-| `SMTP_HOST`, `SMTP_PORT` | SMTP server and port for password-reset email. |
-| `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | SMTP login and sender configuration. |
+| `BREVO_API_KEY` | Brevo transactional email API key for password-reset email. |
+| `BREVO_SENDER_EMAIL` | Verified sender email address in Brevo. Falls back to `SMTP_FROM` when omitted. |
+| `BREVO_SENDER_NAME` | Optional sender display name; defaults to `AgroPulse`. |
 | `GEMINI_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY` | Optional AI provider credentials. |
 | `WEBHOOK_SECRET`, `WEBHOOK_FARM_USER` | Optional telemetry webhook verification and account configuration. |
 | `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Optional administrator account bootstrap settings. |
@@ -121,11 +122,12 @@ precedence over local `.env` values.
 
 ### Password reset email
 
-For Render, define the SMTP variables in the service's **Environment** settings;
-the application cannot use a developer's local `.env` file after deployment.
-For Gmail SMTP, use an App Password rather than your regular account password.
-Review the Render service logs for SMTP configuration or dispatch errors if an
-email does not arrive. Check the recipient's spam folder as well.
+Set `BREVO_API_KEY` and `BREVO_SENDER_EMAIL` in `backend-java/.env` for local
+development or in the Render service's **Environment** settings for deployment.
+The sender address must be verified in Brevo. Keep the API key out of source
+control; the application cannot use a developer's local `.env` file after
+deployment. Review the Render service logs for Brevo configuration or API
+status errors if an email does not arrive. Check the recipient's spam folder as well.
 
 Use unique administrator credentials in production; do not deploy sample
 credentials from `.env.example`.
@@ -139,7 +141,7 @@ web service and managed PostgreSQL database. The web service is built from
 1. Push the repository to GitHub.
 2. In Render, choose **New → Blueprint** and connect the repository.
 3. Review the services defined by `render.yaml` and apply the Blueprint.
-4. Add optional production settings (such as SMTP, AI provider, and webhook
+4. Add optional production settings (such as Brevo API, AI provider, and webhook
    credentials) to the web service's environment.
 5. Wait for the deployment to finish, then open the live application.
 

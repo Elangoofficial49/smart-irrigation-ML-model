@@ -1,23 +1,25 @@
 package com.smartirrigation.util;
 
-import java.io.UnsupportedEncodingException;
-import java.util.Properties;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
 import io.github.cdimascio.dotenv.Dotenv;
-import jakarta.mail.Authenticator;
-import jakarta.mail.Message;
-import jakarta.mail.MessagingException;
-import jakarta.mail.PasswordAuthentication;
-import jakarta.mail.Session;
-import jakarta.mail.Transport;
-import jakarta.mail.internet.InternetAddress;
-import jakarta.mail.internet.MimeMessage;
 
 /**
- * Robust Email Service supporting SMTP (Gmail, Outlook, AWS SES, Brevo, custom SMTP)
- * with dynamic .env reloading, full TLS/SSL socket support, connection timeouts,
- * and structured error diagnostics.
+ * Sends password-reset emails through the Brevo transactional email API.
  */
 public class EmailService {
+    private static final URI BREVO_API_URI = URI.create("https://api.brevo.com/v3/smtp/email");
+    private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(8))
+            .build();
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
 
     public static class EmailResult {
         public final boolean success;
@@ -36,83 +38,109 @@ public class EmailService {
      * Reads deployment environment variables first, then local .env values.
      */
     public static EmailResult sendOtpEmail(String recipientEmail, String otpCode) {
-        Dotenv dotenv = Dotenv.configure()
-                .directory(System.getProperty("user.dir"))
-                .ignoreIfMissing()
-                .load();
+        Dotenv dotenv = loadDotenv(Path.of(System.getProperty("user.dir")));
 
-        String host = configValue("SMTP_HOST", null, dotenv);
-        String port = configValue("SMTP_PORT", "587", dotenv);
-        String user = configValue("SMTP_USER", null, dotenv);
-        String password = configValue("SMTP_PASSWORD", null, dotenv);
-        String from = configValue("SMTP_FROM",
-                (user != null && !user.isBlank()) ? user : "noreply@smartirrigation.com",
-                dotenv);
+        String apiKey = configValue("BREVO_API_KEY", null, dotenv);
+        String senderEmail = configValue("BREVO_SENDER_EMAIL",
+                configValue("SMTP_FROM", null, dotenv), dotenv);
+        String senderName = configValue("BREVO_SENDER_NAME", "AgroPulse", dotenv);
+        senderEmail = extractEmailAddress(senderEmail);
 
-        // Clean up from address if it contains angle brackets
-        if (from != null && from.contains("<") && from.contains(">")) {
-            int start = from.indexOf('<') + 1;
-            int end = from.indexOf('>');
-            from = from.substring(start, end).trim();
+        if (apiKey == null || apiKey.isBlank() || senderEmail == null || senderEmail.isBlank()) {
+            System.err.println("[Email] Brevo API key or sender email is not configured. Password reset email was not sent.");
+            return new EmailResult(false, true, "Brevo email configuration is incomplete");
         }
 
-        // Check if SMTP is configured
-        if (host == null || host.isBlank() || user == null || user.isBlank() || password == null || password.isBlank()) {
-            System.err.println("[Email] SMTP is not configured. Password reset email was not sent.");
-            return new EmailResult(false, true, "SMTP not configured");
-        }
+        return sendOtpEmail(HTTP_CLIENT, BREVO_API_URI, apiKey, senderEmail, senderName, recipientEmail, otpCode);
+    }
+
+    static EmailResult sendOtpEmail(
+            HttpClient httpClient,
+            URI endpoint,
+            String apiKey,
+            String senderEmail,
+            String senderName,
+            String recipientEmail,
+            String otpCode) {
+        String sender = Json.obj()
+                .put("name", senderName)
+                .put("email", senderEmail)
+                .build();
+        String recipient = Json.obj()
+                .put("email", recipientEmail)
+                .build();
+        String payload = Json.obj()
+                .putRaw("sender", sender)
+                .putRaw("to", "[" + recipient + "]")
+                .put("subject", "Your Password Reset Code - AgroPulse")
+                .put("htmlContent", buildOtpHtmlEmail(otpCode))
+                .build();
+
+        HttpRequest request = HttpRequest.newBuilder(endpoint)
+                .timeout(REQUEST_TIMEOUT)
+                .header("api-key", apiKey)
+                .header("accept", "application/json")
+                .header("content-type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8))
+                .build();
 
         try {
-            Properties props = new Properties();
-            props.put("mail.smtp.auth", "true");
-            props.put("mail.smtp.host", host);
-            props.put("mail.smtp.port", port);
-            props.put("mail.smtp.connectiontimeout", "8000");
-            props.put("mail.smtp.timeout", "8000");
-            props.put("mail.smtp.writetimeout", "8000");
-            props.put("mail.smtp.ssl.trust", "*");
-
-            if ("465".equals(port)) {
-                props.put("mail.smtp.ssl.enable", "true");
-                props.put("mail.smtp.socketFactory.port", port);
-                props.put("mail.smtp.socketFactory.class", "javax.net.ssl.SSLSocketFactory");
-            } else {
-                props.put("mail.smtp.starttls.enable", "true");
-                props.put("mail.smtp.starttls.required", "true");
-                props.put("mail.smtp.ssl.protocols", "TLSv1.2 TLSv1.3");
+            HttpResponse<Void> response = httpClient.send(request, HttpResponse.BodyHandlers.discarding());
+            if (response.statusCode() >= 200 && response.statusCode() < 300) {
+                System.out.println("[EmailService] Brevo accepted the password reset email request.");
+                return new EmailResult(true, false, "Brevo accepted the email request");
             }
 
-            final String authUser = user;
-            final String authPass = password;
-
-            Session session = Session.getInstance(props, new Authenticator() {
-                @Override
-                protected PasswordAuthentication getPasswordAuthentication() {
-                    return new PasswordAuthentication(authUser, authPass);
-                }
-            });
-
-            Message message = new MimeMessage(session);
-            message.setFrom(new InternetAddress(from != null ? from : authUser, "AgroPulse"));
-            message.setRecipients(Message.RecipientType.TO, InternetAddress.parse(recipientEmail));
-            message.setSubject("Your Password Reset Code - AgroPulse");
-
-            String htmlBody = buildOtpHtmlEmail(otpCode);
-            message.setContent(htmlBody, "text/html; charset=utf-8");
-
-            Transport.send(message);
-            System.out.println("[EmailService] Real inbox email delivered successfully via SMTP (" + host + ") to " + recipientEmail);
-            return new EmailResult(true, false, "Email delivered to " + recipientEmail);
-
-        } catch (MessagingException | UnsupportedEncodingException e) {
-            String errorMsg = e.getMessage();
-            System.err.println("[EmailService] SMTP Dispatch Failed: " + errorMsg);
-            return new EmailResult(false, false, "SMTP delivery failed (" + errorMsg + "). Check your SMTP configuration.");
+            System.err.println("[EmailService] Brevo API returned HTTP " + response.statusCode() + ".");
+            return new EmailResult(false, false, "Brevo API request failed (HTTP " + response.statusCode() + ")");
+        } catch (IOException e) {
+            System.err.println("[EmailService] Brevo API request failed: " + e.getClass().getSimpleName());
+            return new EmailResult(false, false, "Brevo API request failed");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            System.err.println("[EmailService] Brevo API request was interrupted.");
+            return new EmailResult(false, false, "Brevo API request was interrupted");
         }
+    }
+
+    private static String extractEmailAddress(String sender) {
+        if (sender == null) return null;
+        int start = sender.indexOf('<');
+        int end = sender.indexOf('>');
+        if (start >= 0 && end > start) {
+            return sender.substring(start + 1, end).trim();
+        }
+        return sender.trim();
     }
 
     static String configValue(String name, String defaultValue, Dotenv dotenv) {
         return configuredValue(System.getenv(name), dotenv.get(name), defaultValue);
+    }
+
+    static Dotenv loadDotenv(Path workingDirectory) {
+        Dotenv currentDirectory = loadDotenvFrom(workingDirectory);
+        String currentApiKey = currentDirectory.get("BREVO_API_KEY");
+        if (currentApiKey != null && !currentApiKey.isBlank()) {
+            return currentDirectory;
+        }
+
+        Path backendDirectory = workingDirectory.resolve("backend-java");
+        if (Files.isDirectory(backendDirectory)) {
+            Dotenv backendDirectoryEnv = loadDotenvFrom(backendDirectory);
+            String backendApiKey = backendDirectoryEnv.get("BREVO_API_KEY");
+            if (backendApiKey != null && !backendApiKey.isBlank()) {
+                return backendDirectoryEnv;
+            }
+        }
+
+        return currentDirectory;
+    }
+
+    private static Dotenv loadDotenvFrom(Path directory) {
+        return Dotenv.configure()
+                .directory(directory.toString())
+                .ignoreIfMissing()
+                .load();
     }
 
     static String configuredValue(String environmentValue, String dotenvValue, String defaultValue) {
