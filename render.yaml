@@ -21,3 +21,7 @@ services:
         value: "true"
       - key: TRUST_PROXY
         value: "true"
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_SENDER_EMAIL
+        sync: false
