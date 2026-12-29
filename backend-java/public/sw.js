@@ -4,50 +4,11 @@
  * and background revalidation.
  */
 
-const CACHE_NAME = "agropulse-enterprise-v7";
+const CACHE_NAME = "agropulse-enterprise-v8";
 
-const APP_SHELL = [
-  "/",
-  "/dashboard.html",
-  "/sensors.html",
-  "/crops.html",
-  "/prediction.html",
-  "/irrigation.html",
-
-  "/reports.html",
-  "/css/shared.css",
-  "/css/sensors.css",
-  "/css/crops.css",
-  "/css/irrigation.css",
-  "/js/shared.js",
-  "/js/api.js",
-  "/js/sensors.js",
-  "/js/crops.js",
-  "/js/irrigation.js",
-
-  "/crops.html",
-  "/weather.html",
-  "/login.html",
-  "/signup.html",
-  "/forgot-password.html",
-  "/404.html",
-  "/network.html",
-  "/css/style.css",
-  "/js/common.js",
-  "/js/ai-assistant.js",
-  "/manifest.json",
-  "/icons/icon-192.svg",
-  "/icons/icon-512.svg"
-];
-
-// 1. Install & Cache App Shell
+// 1. Install without prefetching pages or assets
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      console.log("[ServiceWorker] Pre-caching App Shell...");
-      return cache.addAll(APP_SHELL);
-    }).then(() => self.skipWaiting())
-  );
+  event.waitUntil(self.skipWaiting());
 });
 
 // 2. Activate & Clean Old Caches

@@ -102,7 +102,7 @@ async function apiFetch(path, options = {}) {
       data = {};
     }
 
-    if (response.status === 401) {
+    if (response.status === 401 && path !== "/api/login") {
       clearSession();
       showToast("Session expired. Redirecting to Sign In...", "warning");
       setTimeout(() => {
@@ -282,18 +282,8 @@ function setupNetworkStatusMonitor() {
 }
 
 // ==========================================================================
-// PWA Service Worker Registration & Cache Refresh
+// PWA Service Worker Registration
 // ==========================================================================
-if ("caches" in window) {
-  caches.keys().then((keys) => {
-    keys.forEach((k) => {
-      if (k !== "agropulse-enterprise-v5") {
-        caches.delete(k);
-      }
-    });
-  });
-}
-
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js")

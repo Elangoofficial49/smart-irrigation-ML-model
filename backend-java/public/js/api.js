@@ -43,7 +43,7 @@
       credentials: "same-origin"
     });
 
-    if (response.status === 401) {
+    if (response.status === 401 && path !== "/api/login") {
       if (typeof AgroPulse.logout === "function") {
         AgroPulse.logout();
       }
