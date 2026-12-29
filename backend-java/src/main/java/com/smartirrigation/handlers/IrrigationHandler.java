@@ -11,6 +11,7 @@ import com.sun.net.httpserver.HttpHandler;
 
 import java.io.IOException;
 import java.sql.*;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -65,21 +66,53 @@ public class IrrigationHandler extends BaseHandler {
             return;
         }
 
-        try (Connection conn = Database.connect();
-             PreparedStatement sensorPs = conn.prepareStatement(
-                     "SELECT * FROM sensors WHERE username = ? ORDER BY id DESC LIMIT 1")) {
-            sensorPs.setString(1, user);
-            try (ResultSet rs = sensorPs.executeQuery()) {
+        Map<String, String> inputs = new HashMap<>();
+        if (exchange.getRequestMethod().equalsIgnoreCase("POST")) {
+            String body = readBody(exchange);
+            if (!body.isBlank()) inputs = Json.parseFlat(body);
+        }
 
-            if (!rs.next()) {
-                sendJson(exchange, 400, Json.obj().put("error", "No sensor data available yet. Simulate a reading first.").build());
-                return;
+        boolean hasAnyInput = inputs.containsKey("soil_moisture") || inputs.containsKey("temperature")
+                || inputs.containsKey("humidity") || inputs.containsKey("rainfall_prob");
+        boolean hasAllInputs = inputs.containsKey("soil_moisture") && inputs.containsKey("temperature")
+                && inputs.containsKey("humidity") && inputs.containsKey("rainfall_prob");
+        if (hasAnyInput && !hasAllInputs) {
+            sendJson(exchange, 400, Json.obj().put("error", "Provide soil_moisture, temperature, humidity, and rainfall_prob together").build());
+            return;
+        }
+
+        try (Connection conn = Database.connect()) {
+            double soilMoisture;
+            double temperature;
+            double humidity;
+            double rainfallProb;
+
+            if (hasAllInputs) {
+                soilMoisture = parseDouble(inputs.get("soil_moisture"), Double.NaN);
+                temperature = parseDouble(inputs.get("temperature"), Double.NaN);
+                humidity = parseDouble(inputs.get("humidity"), Double.NaN);
+                rainfallProb = parseDouble(inputs.get("rainfall_prob"), Double.NaN);
+                if (!Double.isFinite(soilMoisture) || !Double.isFinite(temperature)
+                        || !Double.isFinite(humidity) || !Double.isFinite(rainfallProb)) {
+                    sendJson(exchange, 400, Json.obj().put("error", "Prediction inputs must be valid numbers").build());
+                    return;
+                }
+            } else {
+                try (PreparedStatement sensorPs = conn.prepareStatement(
+                        "SELECT * FROM sensors WHERE username = ? ORDER BY id DESC LIMIT 1")) {
+                    sensorPs.setString(1, user);
+                    try (ResultSet rs = sensorPs.executeQuery()) {
+                        if (!rs.next()) {
+                            sendJson(exchange, 400, Json.obj().put("error", "No sensor data available yet. Simulate a reading first.").build());
+                            return;
+                        }
+                        soilMoisture = rs.getDouble("soil_moisture");
+                        temperature = rs.getDouble("temperature");
+                        humidity = rs.getDouble("humidity");
+                        rainfallProb = rs.getDouble("rainfall_prob");
+                    }
+                }
             }
-
-            double soilMoisture = rs.getDouble("soil_moisture");
-            double temperature = rs.getDouble("temperature");
-            double humidity = rs.getDouble("humidity");
-            double rainfallProb = rs.getDouble("rainfall_prob");
 
             double[] result = model.predict(soilMoisture, temperature, humidity, rainfallProb);
             int predictedClass = (int) result[0];
@@ -116,7 +149,6 @@ public class IrrigationHandler extends BaseHandler {
                     .put("model", model.getActiveModelName())
                     .putRaw("based_on", basedOnJson)
                     .build());
-            }
         } catch (SQLException e) {
             sendServerError(exchange, e);
         }

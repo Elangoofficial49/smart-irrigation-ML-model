@@ -12,21 +12,14 @@
   const AgroPulse = window.AgroPulse || {};
   window.AgroPulse = AgroPulse;
 
-  // Toggle for testing offline mock state
-  let USE_MOCK = false;
-
   const API_BASE = (window.location.protocol.startsWith("http") && !window.location.host.includes("github.io"))
     ? ""
-    : "https://smart-irrigation-ml-model-1.onrender.com";
+    : "https://smart-irrigation-system-znj7.onrender.com";
 
   /**
    * Generic Authenticated API Fetch Wrapper
    */
   async function request(path, options = {}) {
-    if (USE_MOCK) {
-      throw new Error("USE_MOCK_ACTIVE");
-    }
-
     const headers = options.headers || {};
     if (!headers["Content-Type"] && !(options.body instanceof FormData)) {
       headers["Content-Type"] = "application/json";
@@ -81,11 +74,8 @@
    * }
    */
   async function getLatestSensorReading() {
-    try {
-      return await request("/api/sensors/latest");
-    } catch (err) {
-      return mockLatestSensor();
-    }
+    const data = await request("/api/sensors/latest");
+    return data && data.soil_moisture != null ? data : null;
   }
 
   /**
@@ -94,34 +84,22 @@
    * Expected Response: Array of sensor objects sorted newest first
    */
   async function getSensorHistory(limit = 50) {
-    try {
-      const data = await request(`/api/sensors/history?limit=${limit}`);
-      return Array.isArray(data) ? data : (data.records || []);
-    } catch (err) {
-      return mockSensorHistory(limit);
-    }
+    const safeLimit = Math.max(1, Math.min(500, Number.parseInt(limit, 10) || 50));
+    const data = await request(`/api/sensors/history?limit=${safeLimit}`);
+    return Array.isArray(data) ? data : [];
   }
 
   /**
    * Trigger Simulated Probe Reading
    * Endpoint: POST /api/sensors/simulate
-   * Expected Response: { "message": "Reading recorded", "reading": { ... } }
+   * Expected Response: { "soil_moisture": 42.5, "temperature": 28.0, "humidity": 60.0, "rainfall_prob": 10.0 }
    */
   async function simulateSensorReading() {
-    try {
-      return await request("/api/sensors/simulate", { method: "POST" });
-    } catch (err) {
-      return { message: "Simulated mock reading recorded", reading: mockLatestSensor() };
-    }
+    return await request("/api/sensors/simulate", { method: "POST" });
   }
 
   /**
-   * Save / Get User Alert Thresholds
-   * TODO (Backend):
-   * URL: POST /api/sensors/thresholds
-   * Method: POST
-   * Request Body: { soilCritical: 35, tempMin: 20, tempMax: 34, humMin: 40, humMax: 75 }
-   * Response JSON: { success: true, thresholds: { ... } }
+   * User alert thresholds are a browser preference; the backend has no thresholds endpoint.
    */
   async function getAlertThresholds() {
     try {
@@ -138,17 +116,8 @@
   }
 
   async function saveAlertThresholds(thresholds) {
-    try {
-      localStorage.setItem("agropulse_thresholds", JSON.stringify(thresholds));
-      // Attempt live endpoint if available
-      await request("/api/sensors/thresholds", {
-        method: "POST",
-        body: JSON.stringify(thresholds)
-      }).catch(() => {});
-      return { success: true, thresholds };
-    } catch (e) {
-      return { success: true, thresholds };
-    }
+    localStorage.setItem("agropulse_thresholds", JSON.stringify(thresholds));
+    return { success: true, thresholds };
   }
 
   // ==========================================================================
@@ -167,40 +136,21 @@
    * }
    */
   async function getIrrigationStatus() {
-    try {
-      return await request("/api/irrigation/status");
-    } catch (err) {
-      return {
-        status: "OFF",
-        mode: "auto",
-        confidence: 0.97,
-        triggered_by: "system",
-        started_at: null
-      };
-    }
+    return await request("/api/irrigation/status");
   }
 
   /**
    * Actuate Pump State (ON / OFF)
    * Endpoint: POST /api/irrigation/toggle
-   * Request Body: { "status": "ON" | "OFF", "duration_minutes": 15, "mode": "manual" | "auto" }
-   * Expected Response: { "status": "ON", "message": "Pump activated" }
+   * Request Body: { "state": "ON" | "OFF" }
+   * Expected Response: { "status": "ON", "mode": "manual" }
    */
-  async function toggleIrrigation(status, durationMins = 15, mode = "manual") {
-    try {
-      const state = String(status).toUpperCase();
-      return await request("/api/irrigation/toggle", {
-        method: "POST",
-        body: JSON.stringify({
-          state: state,
-          status: state,
-          duration_minutes: durationMins,
-          mode: mode
-        })
-      });
-    } catch (err) {
-      return { status, mode: "manual", message: `Mock pump switched ${status}` };
-    }
+  async function toggleIrrigation(status) {
+    const state = String(status).toUpperCase();
+    return await request("/api/irrigation/toggle", {
+      method: "POST",
+      body: JSON.stringify({ state })
+    });
   }
 
   /**
@@ -209,12 +159,8 @@
    * Expected Response: Array of irrigation log records
    */
   async function getIrrigationHistory() {
-    try {
-      const data = await request("/api/irrigation/history");
-      return Array.isArray(data) ? data : [];
-    } catch (err) {
-      return mockIrrigationHistory();
-    }
+    const data = await request("/api/irrigation/history");
+    return Array.isArray(data) ? data : [];
   }
 
   // ==========================================================================
@@ -229,32 +175,13 @@
    *   "status": "OFF",
    *   "confidence": 0.9625,
    *   "model": "Random Forest",
-   *   "water_quantity_liters": 0,
-   *   "feature_importance": { "soil_moisture": 0.546, "rainfall_prob": 0.24, "drought_flag": 0.153 }
+   *   "based_on": { "soil_moisture": 42.5, "temperature": 28.0, "humidity": 60.0, "rainfall_prob": 10.0 }
    * }
    */
   async function predictIrrigation(inputs = null) {
-    try {
-      const options = { method: "POST" };
-      if (inputs) options.body = JSON.stringify(inputs);
-      return await request("/api/irrigation/predict", options);
-    } catch (err) {
-      const sm = inputs ? Number(inputs.soil_moisture) : 42.5;
-      const isON = sm < 35;
-      return {
-        status: isON ? "ON" : "OFF",
-        confidence: 0.94,
-        model: "Random Forest",
-        water_quantity_liters: isON ? 450 : 0,
-        feature_importance: {
-          soil_moisture: 0.55,
-          rainfall_prob: 0.22,
-          drought_flag: 0.15,
-          temperature: 0.04,
-          humidity: 0.04
-        }
-      };
-    }
+    const options = { method: "POST" };
+    if (inputs) options.body = JSON.stringify(inputs);
+    return await request("/api/irrigation/predict", options);
   }
 
   // ==========================================================================
@@ -266,56 +193,8 @@
    * Endpoint: GET /api/crops
    */
   async function getCropPlots() {
-    try {
-      const data = await request("/api/crops");
-      const list = Array.isArray(data) ? data : (data.crops || []);
-      if (list.length > 0) return list;
-      return getStoredCropPlots();
-    } catch (err) {
-      return getStoredCropPlots();
-    }
-  }
-
-  function getStoredCropPlots() {
-    try {
-      const saved = localStorage.getItem("agropulse_crop_plots");
-      if (saved) return JSON.parse(saved);
-    } catch (e) {}
-    return [
-      {
-        id: 1,
-        crop_name: "Tomato",
-        variety: "Roma VF",
-        field_plot: "Plot A-1",
-        area_acres: 2.5,
-        planting_date: "2026-09-15",
-        growth_stage: "Vegetative",
-        irrigation_status: "Optimal",
-        notes: "Target moisture band 40-70%. Drip fertigation on alternating days."
-      },
-      {
-        id: 2,
-        crop_name: "Chilli",
-        variety: "Guntur Sannam",
-        field_plot: "Plot B-2",
-        area_acres: 1.8,
-        planting_date: "2026-08-20",
-        growth_stage: "Flowering",
-        irrigation_status: "Requires Irrigation",
-        notes: "Flowering stage critical for soil moisture. Sensitive to thermal stress."
-      },
-      {
-        id: 3,
-        crop_name: "Cotton",
-        variety: "Bt Hybrid",
-        field_plot: "Plot C-1",
-        area_acres: 4.2,
-        planting_date: "2026-07-10",
-        growth_stage: "Boll Development",
-        irrigation_status: "Optimal",
-        notes: "Deep root zone. Scheduled cycle every 48 hours."
-      }
-    ];
+    const data = await request("/api/crops");
+    return Array.isArray(data) ? data : (Array.isArray(data.crops) ? data.crops : []);
   }
 
   /**
@@ -323,19 +202,10 @@
    * Endpoint: POST /api/crops
    */
   async function createCropPlot(plotData) {
-    try {
-      const res = await request("/api/crops", {
-        method: "POST",
-        body: JSON.stringify(plotData)
-      });
-      return res;
-    } catch (err) {
-      const list = getStoredCropPlots();
-      plotData.id = Date.now();
-      list.unshift(plotData);
-      localStorage.setItem("agropulse_crop_plots", JSON.stringify(list));
-      return { id: plotData.id, message: "Crop registered locally" };
-    }
+    return await request("/api/crops", {
+      method: "POST",
+      body: JSON.stringify(plotData)
+    });
   }
 
   /**
@@ -343,21 +213,10 @@
    * Endpoint: PUT /api/crops/{id}
    */
   async function updateCropPlot(id, plotData) {
-    try {
-      const res = await request(`/api/crops/${encodeURIComponent(id)}`, {
-        method: "PUT",
-        body: JSON.stringify(plotData)
-      });
-      return res;
-    } catch (err) {
-      const list = getStoredCropPlots();
-      const idx = list.findIndex(p => String(p.id) === String(id));
-      if (idx >= 0) {
-        list[idx] = { ...list[idx], ...plotData, id: id };
-        localStorage.setItem("agropulse_crop_plots", JSON.stringify(list));
-      }
-      return { message: "Crop updated locally" };
-    }
+    return await request(`/api/crops/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: JSON.stringify(plotData)
+    });
   }
 
   /**
@@ -376,24 +235,9 @@
    * Endpoint: DELETE /api/crops/{id}
    */
   async function deleteCropPlot(id) {
-    try {
-      const res = await request(`/api/crops/${encodeURIComponent(id)}`, {
-        method: "DELETE"
-      });
-      return res;
-    } catch (err) {
-      let list = getStoredCropPlots();
-      list = list.filter(p => String(p.id) !== String(id));
-      localStorage.setItem("agropulse_crop_plots", JSON.stringify(list));
-      return { message: "Crop deleted locally" };
-    }
-  }
-
-  async function setCurrentCropPlot(id) {
-    const list = getStoredCropPlots();
-    list.forEach(p => { p.is_current = (String(p.id) === String(id)); });
-    localStorage.setItem("agropulse_crop_plots", JSON.stringify(list));
-    return { success: true, plots: list };
+    return await request(`/api/crops/${encodeURIComponent(id)}`, {
+      method: "DELETE"
+    });
   }
 
   /**
@@ -401,100 +245,11 @@
    * Endpoint: GET /api/irrigation/model
    */
   async function getModelInfo() {
-    try {
-      return await request("/api/irrigation/model");
-    } catch (err) {
-      return {
-        model_name: "Random Forest Classifier",
-        trees: 60,
-        accuracy: 0.974,
-        precision: 0.968,
-        recall: 0.981,
-        f1: 0.974,
-        features: ["soil_moisture", "temperature", "humidity", "rainfall_prob"]
-      };
-    }
-  }
-
-  // ==========================================================================
-  // REALISTIC MOCK DATA GENERATORS (Rule 1 & 2 fallback)
-  // ==========================================================================
-
-  function mockLatestSensor() {
-    const now = new Date();
-    const iso = now.toISOString().replace("T", " ").slice(0, 19);
-    return {
-      id: 9999,
-      soil_moisture: 42.5,
-      temperature: 28.2,
-      humidity: 58.0,
-      rainfall_prob: 12.0,
-      recorded_at: iso
-    };
-  }
-
-  function mockSensorHistory(count = 50) {
-    const records = [];
-    const now = new Date();
-    for (let i = 0; i < count; i++) {
-      const d = new Date(now.getTime() - i * 15 * 60 * 1000);
-      const iso = d.toISOString().replace("T", " ").slice(0, 19);
-      // Realistic sine variation
-      const angle = (i / 10) * Math.PI;
-      const moisture = Math.max(22, Math.min(68, 44 + Math.sin(angle) * 14 - (i * 0.15)));
-      const temp = Math.max(18, Math.min(36, 28 + Math.cos(angle) * 4));
-      const humidity = Math.max(40, Math.min(85, 62 - Math.sin(angle) * 12));
-      const rain = i % 8 === 0 ? 35 : 10;
-
-      records.push({
-        id: 10000 - i,
-        soil_moisture: Number(moisture.toFixed(1)),
-        temperature: Number(temp.toFixed(1)),
-        humidity: Number(humidity.toFixed(0)),
-        rainfall_prob: rain,
-        recorded_at: iso
-      });
-    }
-    return records;
-  }
-
-  function mockIrrigationHistory() {
-    const now = new Date();
-    return [
-      {
-        id: 1,
-        status: "OFF",
-        mode: "auto",
-        triggered_by: "system",
-        confidence: 0.97,
-        runtime_minutes: 15,
-        created_at: new Date(now.getTime() - 2 * 3600 * 1000).toISOString().replace("T", " ").slice(0, 19)
-      },
-      {
-        id: 2,
-        status: "ON",
-        mode: "auto",
-        triggered_by: "Random Forest ML",
-        confidence: 0.95,
-        runtime_minutes: 20,
-        created_at: new Date(now.getTime() - 14 * 3600 * 1000).toISOString().replace("T", " ").slice(0, 19)
-      },
-      {
-        id: 3,
-        status: "OFF",
-        mode: "manual",
-        triggered_by: "Operator",
-        confidence: 1.0,
-        runtime_minutes: 10,
-        created_at: new Date(now.getTime() - 28 * 3600 * 1000).toISOString().replace("T", " ").slice(0, 19)
-      }
-    ];
+    return await request("/api/irrigation/model");
   }
 
   // Expose API module
   AgroPulse.api = {
-    setUseMock: (val) => { USE_MOCK = !!val; },
-    getUseMock: () => USE_MOCK,
     getLatestSensorReading,
     getSensorHistory,
     simulateSensorReading,
@@ -509,7 +264,6 @@
     updateCropPlot,
     saveCropPlot,
     deleteCropPlot,
-    setCurrentCropPlot,
     getModelInfo
   };
 

@@ -160,9 +160,13 @@
 
     // 3. Water Delivered Today (derived from logs)
     if (metricWaterToday) {
-      const onLogsCount = allLogs.filter((l) => l.status === "ON").length;
-      const estimatedLiters = Math.max(850, onLogsCount * 650);
-      metricWaterToday.textContent = AgroPulse.formatWater(estimatedLiters);
+      const logsWithRuntime = allLogs.filter((log) => log.status === "ON" && log.runtime_minutes != null);
+      if (logsWithRuntime.length > 0) {
+        const liters = logsWithRuntime.reduce((total, log) => total + Number(log.runtime_minutes) * 15, 0);
+        metricWaterToday.textContent = AgroPulse.formatWater(liters);
+      } else {
+        metricWaterToday.textContent = "Not recorded";
+      }
     }
 
     // 4. Probe Telemetry Link

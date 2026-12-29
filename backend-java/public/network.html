@@ -22,7 +22,7 @@
       Verifying Farm Network...
     </h1>
     <p style="font-size:13.5px; color:var(--text-secondary); line-height:1.55; margin-bottom:20px;" id="netDesc">
-      Testing connection to the AgroPulse backend and field probe gateway.
+      Testing the connection to the AgroPulse backend.
     </p>
     <div style="margin-bottom:20px;">
       <div class="skeleton-bar" style="width:100%; height:8px;" id="netLoaderBar"></div>
@@ -41,10 +41,10 @@
   <script>
     async function verifyLink() {
       try {
-        await fetch("/api/weather?city=Madurai");
+        await apiFetch("/api/health");
         document.getElementById("netBadge").textContent = "Connection Active • 200 OK";
         document.getElementById("netTitle").textContent = "Farm Network Online";
-        document.getElementById("netDesc").textContent = "Backend server and sensor endpoints are reachable.";
+        document.getElementById("netDesc").textContent = "The AgroPulse backend is reachable.";
         document.getElementById("netLoaderBar").style.animation = "none";
         document.getElementById("netLoaderBar").style.background = "var(--action-green)";
       } catch (e) {

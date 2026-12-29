@@ -304,28 +304,11 @@ function buildSvgGauge(confidencePct) {
  * Render 7-Bar Sparkline & Calculate Water Usage
  */
 function renderWaterUsage(historyList) {
-  let todayMinutes = 0;
-  const todayDateStr = new Date().toISOString().slice(0, 10);
-
-  if (Array.isArray(historyList)) {
-    historyList.forEach((item) => {
-      if (item.status === "ON") {
-        // Assume default ~10-15 mins runtime if not explicit
-        const mins = Number(item.runtime_minutes || 12);
-        todayMinutes += mins;
-      }
-    });
-  }
-
-  // Fallback realistic baseline if 0 logged
-  if (todayMinutes === 0) {
-    todayMinutes = 82;
-  }
-
-  const litersUsed = Math.round(todayMinutes * FLOW_RATE_LPM);
   const waterEl = document.getElementById("cardWaterUsage");
   if (waterEl) {
-    waterEl.textContent = litersUsed.toLocaleString() + " L";
+    waterEl.textContent = Array.isArray(historyList) && historyList.some((item) => item.runtime_minutes != null)
+      ? Math.round(historyList.reduce((total, item) => total + (item.status === "ON" ? Number(item.runtime_minutes || 0) : 0), 0) * FLOW_RATE_LPM).toLocaleString() + " L"
+      : "Not recorded";
   }
 
   // 7-bar sparkline representing last 7 days
@@ -556,8 +539,8 @@ function renderActivityTimeline(history) {
 
   history.slice(0, 5).forEach((log) => {
     const isON = log.status === "ON";
-    const runtimeMins = Number(log.runtime_minutes || (isON ? 15 : 0));
-    const liters = Math.round(runtimeMins * FLOW_RATE_LPM);
+    const runtimeMins = log.runtime_minutes == null ? null : Number(log.runtime_minutes);
+    const liters = runtimeMins == null ? null : Math.round(runtimeMins * FLOW_RATE_LPM);
     const trigger = log.triggered_by || (log.mode === "auto" ? "Auto (ML)" : "Manual");
     const timeFormatted = formatTimestampNice(log.created_at || log.timestamp);
 
@@ -567,11 +550,11 @@ function renderActivityTimeline(history) {
           <div class="timeline-dot ${isON ? '' : 'off'}"></div>
           <div class="timeline-info">
             <span class="timeline-status">${isON ? 'Irrigation Active' : 'Pump Idle / Shutoff'}</span>
-            <span class="timeline-sub">${escapeHtml(trigger)} &middot; ${runtimeMins > 0 ? runtimeMins + ' min duration' : 'Standby'}</span>
+            <span class="timeline-sub">${escapeHtml(trigger)}${runtimeMins == null ? '' : ' · ' + runtimeMins + ' min duration'}</span>
           </div>
         </div>
         <div class="timeline-right">
-          <span class="timeline-liters">${liters > 0 ? liters + ' L' : '&mdash;'}</span>
+          <span class="timeline-liters">${liters == null ? '&mdash;' : liters > 0 ? liters + ' L' : '&mdash;'}</span>
           <span class="timeline-time">${timeFormatted}</span>
         </div>
       </div>

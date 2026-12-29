@@ -152,12 +152,12 @@
               <div style="font-family:var(--font-serif); font-size:28px; color:var(--ink); margin-top:-10px;" id="confidenceScoreVal">96.3%</div>
             </div>
 
-            <!-- 3. Recommended Water Quantity -->
+            <!-- 3. Water volume is not calculated by the prediction endpoint -->
             <div class="card">
-              <div class="card-title">Recommended Water Quantity</div>
-              <div class="card-subtitle">Plot A-1 demand calculation</div>
-              <div style="font-family:var(--font-serif); font-size:36px; color:var(--ink); margin:12px 0;" id="resQuantityVal">0 L</div>
-              <div class="card-subtitle">Based on plot area (2.5 ac) and vegetative crop stage.</div>
+              <div class="card-title">Water Volume</div>
+              <div class="card-subtitle">The prediction response does not include a volume estimate.</div>
+              <div style="font-family:var(--font-serif); font-size:36px; color:var(--ink); margin:12px 0;" id="resQuantityVal">Not calculated</div>
+              <div class="card-subtitle">Volume requires flow rate and plot data.</div>
             </div>
 
             <!-- 4. Key Factors (Feature Importance) -->
@@ -321,14 +321,14 @@
           reasonEl.textContent = "Model detected soil moisture deficit relative to evapotranspiration demand.";
           badgeEl.className = "status-pill warning";
           badgeEl.textContent = "High Demand";
-          qtyEl.textContent = (res.water_quantity_liters || 450) + " L";
+          qtyEl.textContent = "Not calculated";
         } else {
           neededEl.textContent = "No (Hold)";
           neededEl.style.color = "var(--green)";
           reasonEl.textContent = "Root-zone moisture exceeds evapotranspiration deficit threshold.";
           badgeEl.className = "status-pill success";
           badgeEl.textContent = "Low Demand";
-          qtyEl.textContent = "0 L";
+          qtyEl.textContent = "Not calculated";
         }
 
         const pct = Math.round((res.confidence || 0.95) * 100);

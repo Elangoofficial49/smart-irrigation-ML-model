@@ -4,7 +4,7 @@
 
 const API_BASE = (window.location.protocol.startsWith("http") && !window.location.host.includes("github.io")) 
   ? "" 
-  : "https://smart-irrigation-ml-model-1.onrender.com";
+  : "https://smart-irrigation-system-znj7.onrender.com";
 
 let activeNetworkRequests = 0;
 
@@ -221,6 +221,10 @@ function initLayout(activePage) {
 
 /** Check if current user is admin and conditionally render Admin link */
 async function checkAndDisplayAdminNav() {
+  // The admin page performs its own /api/auth/me check before loading protected data.
+  // Avoid starting a second identical request during its layout initialization.
+  if (document.querySelector('.nav-item[data-page="admin"]')?.classList.contains("active")) return;
+
   let role = localStorage.getItem("role");
   if (role === null) {
     try {
