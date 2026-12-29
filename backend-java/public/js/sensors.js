@@ -328,8 +328,6 @@
 
     try {
       await AgroPulse.api.simulateSensorReading();
-      AgroPulse.showToast("Captured fresh field telemetry reading.", "success");
-      await fetchTelemetryCycle();
     } catch (e) {
       AgroPulse.showToast("Failed to poll field probe: " + e.message, "error");
     } finally {

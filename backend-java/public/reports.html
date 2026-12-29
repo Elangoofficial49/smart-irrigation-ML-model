@@ -68,8 +68,7 @@
 
             <select id="reportPlotFilter" class="form-control" style="width:160px; padding:5px 28px 5px 10px; font-size:12px;">
               <option value="all">All Plots (Composite)</option>
-              <option value="plot-1">Plot 1: Tomato</option>
-              <option value="plot-2">Plot 2: Chilli</option>
+              <option value="all">All recorded activity</option>
             </select>
           </div>
 
@@ -90,43 +89,43 @@
           <div class="kpi-card">
             <span class="kpi-label">Total Water Consumed</span>
             <div class="kpi-value-row">
-              <span class="kpi-value" id="kpiTotalWater">8,640</span>
+              <span class="kpi-value" id="kpiTotalWater">--</span>
               <span class="kpi-unit">L</span>
             </div>
             <div class="kpi-footer">
-              <span class="kpi-trend up">&darr; 8.2% vs prior week</span>
-              <span>7 days</span>
+              <span>Not measured</span>
+              <span>Flow meter data unavailable</span>
             </div>
           </div>
 
           <div class="kpi-card">
             <span class="kpi-label">Irrigation Events</span>
             <div class="kpi-value-row">
-              <span class="kpi-value" id="kpiEventCount">14</span>
+              <span class="kpi-value" id="kpiEventCount">--</span>
               <span class="kpi-unit">events</span>
             </div>
             <div class="kpi-footer">
-              <span>Avg 18 min runtime</span>
-              <span>Controlled</span>
+              <span>From recorded history</span>
+              <span id="eventRangeLabel">--</span>
             </div>
           </div>
 
           <div class="kpi-card">
             <span class="kpi-label">Auto vs Manual Share</span>
             <div class="kpi-value-row">
-              <span class="kpi-value" id="kpiAutoShare">92</span>
+              <span class="kpi-value" id="kpiAutoShare">--</span>
               <span class="kpi-unit">% Auto</span>
             </div>
             <div class="kpi-footer">
-              <span class="status-pill success"><span class="dot"></span>ML Guided</span>
-              <span>8% Manual</span>
+              <span>Recorded automatic events</span>
+              <span id="manualShareLabel">--</span>
             </div>
           </div>
 
           <div class="kpi-card">
             <span class="kpi-label">Avg ML Confidence</span>
             <div class="kpi-value-row">
-              <span class="kpi-value" id="kpiAvgConf">95.8</span>
+              <span class="kpi-value" id="kpiAvgConf">--</span>
               <span class="kpi-unit">%</span>
             </div>
             <div class="kpi-footer">
@@ -139,13 +138,13 @@
         <!-- 3. Tab Navigation & Views -->
         <div class="card">
           <nav class="nav-tabs" role="tablist">
-            <button type="button" class="tab-link active" data-tab="water">Water Consumption</button>
+            <button type="button" class="tab-link active" data-tab="water">Irrigation Activity</button>
             <button type="button" class="tab-link" data-tab="history">Irrigation History</button>
             <button type="button" class="tab-link" data-tab="predictions">Previous Predictions</button>
             <button type="button" class="tab-link" data-tab="reports">Executive Summary</button>
           </nav>
 
-          <!-- Tab 1: Water Consumption Chart & Table -->
+          <!-- Tab 1: Recorded irrigation events; this backend has no flow meter volume data. -->
           <div id="tab-water" class="tab-pane">
             <div style="height:240px; margin-bottom:16px;">
               <canvas id="waterBarChart"></canvas>
@@ -157,15 +156,12 @@
                   <tr>
                     <th>Date</th>
                     <th class="num">Events</th>
-                    <th class="num">Total Consumed (L)</th>
-                    <th class="num">Avg per Event (L)</th>
+                    <th class="num">Water Volume</th>
+                    <th class="num">Average Volume</th>
                   </tr>
                 </thead>
                 <tbody id="waterTableBody">
-                  <tr><td>04 Nov 2026</td><td class="num">2</td><td class="num">1,240 L</td><td class="num">620 L</td></tr>
-                  <tr><td>03 Nov 2026</td><td class="num">2</td><td class="num">1,350 L</td><td class="num">675 L</td></tr>
-                  <tr><td>02 Nov 2026</td><td class="num">2</td><td class="num">1,180 L</td><td class="num">590 L</td></tr>
-                  <tr><td>01 Nov 2026</td><td class="num">3</td><td class="num">1,820 L</td><td class="num">607 L</td></tr>
+                  <tr><td colspan="4">Loading recorded irrigation history...</td></tr>
                 </tbody>
               </table>
             </div>
@@ -191,16 +187,45 @@
         initChart();
       });
 
-      function initChart() {
+      async function initChart() {
         const ctx = document.getElementById("waterBarChart");
         if (!ctx) return;
+        let history = [];
+        try {
+          const response = await AgroPulse.api.getIrrigationHistory();
+          history = Array.isArray(response) ? response : [];
+        } catch (error) {
+          ctx.parentElement.innerHTML = '<p class="card-subtitle">Irrigation history is unavailable.</p>';
+          return;
+        }
+        const grouped = new Map();
+        history.forEach((record) => {
+          const day = String(record.created_at || "").slice(0, 10);
+          if (day) grouped.set(day, (grouped.get(day) || 0) + 1);
+        });
+        const entries = [...grouped.entries()].sort(([a], [b]) => a.localeCompare(b)).slice(-7);
+        document.getElementById("kpiEventCount").textContent = String(history.length);
+        document.getElementById("eventRangeLabel").textContent = "Recorded actions";
+        const automatic = history.filter((row) => String(row.mode || "").toLowerCase() === "auto").length;
+        const manual = history.filter((row) => String(row.mode || "").toLowerCase() === "manual").length;
+        const classified = automatic + manual;
+        document.getElementById("kpiAutoShare").textContent = classified ? String(Math.round(automatic * 100 / classified)) : "--";
+        document.getElementById("manualShareLabel").textContent = classified ? `${Math.round(manual * 100 / classified)}% Manual` : "No events";
+        const confidences = history.map((row) => Number(row.confidence)).filter(Number.isFinite);
+        document.getElementById("kpiAvgConf").textContent = confidences.length
+          ? (confidences.reduce((sum, value) => sum + value, 0) / confidences.length * 100).toFixed(1)
+          : "--";
+        const table = document.getElementById("waterTableBody");
+        table.innerHTML = entries.length
+          ? entries.slice().reverse().map(([day, count]) => `<tr><td>${day}</td><td class="num">${count}</td><td class="num">--</td><td class="num">--</td></tr>`).join("")
+          : '<tr><td colspan="4">No irrigation history is recorded.</td></tr>';
         new Chart(ctx, {
           type: "bar",
           data: {
-            labels: ["29 Oct", "30 Oct", "31 Oct", "01 Nov", "02 Nov", "03 Nov", "04 Nov"],
+            labels: entries.map(([day]) => day),
             datasets: [{
-              label: "Liters Consumed",
-              data: [1100, 1250, 950, 1820, 1180, 1350, 1240],
+              label: "Recorded irrigation actions",
+              data: entries.map(([, count]) => count),
               backgroundColor: "rgba(15, 138, 75, 0.75)",
               borderRadius: 6
             }]

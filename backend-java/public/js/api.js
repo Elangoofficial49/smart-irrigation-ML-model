@@ -2,7 +2,7 @@
  * ==========================================================================
  * AgroPulse Unified API & Data Access Layer
  * ==========================================================================
- * Connects to live Java backend endpoints with graceful offline mock fallbacks.
+ * Connects to live Java backend endpoints. No mock data is returned.
  * Documented with expected URLs, methods, request bodies, and response JSON shapes.
  */
 
@@ -37,10 +37,11 @@
     });
 
     if (response.status === 401 && path !== "/api/login") {
-      if (typeof AgroPulse.logout === "function") {
-        AgroPulse.logout();
-      }
-      throw new Error("Session expired. Please sign in again.");
+      localStorage.removeItem("token");
+      localStorage.removeItem("username");
+      localStorage.removeItem("role");
+      window.location.replace("404.html");
+      throw new Error("Not authenticated");
     }
 
     let data = {};
@@ -90,9 +91,7 @@
   }
 
   /**
-   * Trigger Simulated Probe Reading
-   * Endpoint: POST /api/sensors/simulate
-   * Expected Response: { "soil_moisture": 42.5, "temperature": 28.0, "humidity": 60.0, "rainfall_prob": 10.0 }
+   * Requests a sensor poll. The backend rejects this until a real sensor source is configured.
    */
   async function simulateSensorReading() {
     return await request("/api/sensors/simulate", { method: "POST" });

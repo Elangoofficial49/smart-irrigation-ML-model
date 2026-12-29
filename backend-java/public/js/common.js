@@ -31,8 +31,18 @@ function clearSession() {
 /** Redirects 1-to-1 to login.html if user is not authenticated */
 function requireAuth() {
   if (!getToken()) {
-    window.location.replace("login.html");
+    window.location.replace("404.html");
+    return Promise.resolve(false);
   }
+  document.documentElement.style.visibility = "hidden";
+  return apiFetch("/api/auth/me").then(() => {
+    document.documentElement.style.visibility = "";
+    return true;
+  }).catch(() => {
+    clearSession();
+    window.location.replace("404.html");
+    return false;
+  });
 }
 
 /** Top Network Loading Progress Bar */
@@ -106,9 +116,9 @@ async function apiFetch(path, options = {}) {
 
     if (response.status === 401 && path !== "/api/login") {
       clearSession();
-      showToast("Session expired. Redirecting to Sign In...", "warning");
+      showToast("Session expired. Redirecting...", "warning");
       setTimeout(() => {
-        window.location.replace("login.html");
+        window.location.replace("404.html");
       }, 700);
       throw new Error("Not authenticated");
     }

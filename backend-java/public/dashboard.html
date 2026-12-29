@@ -138,13 +138,13 @@
           </a>
 
           <!-- Poll Field Sensor Button -->
-          <button type="button" class="btn-header-pill btn-header-primary" onclick="quickSimulate()" id="quickSimBtn" title="Poll Capacitive Field Probe #1">
+          <button type="button" class="btn-header-pill btn-header-primary" id="quickSimBtn" title="Live sensor ingestion is not configured" disabled>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <polyline points="23 4 23 10 17 10"></polyline>
               <polyline points="1 20 1 14 7 14"></polyline>
               <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
             </svg>
-            <span>Poll Field Sensor</span>
+            <span>Sensor Not Connected</span>
           </button>
 
           <!-- User Card with Dropdown -->
@@ -212,21 +212,21 @@
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"></path></svg>
                   <span>Temperature</span>
                 </span>
-                <span class="weather-pill-val" id="cardTemp">28.0°C</span>
+                <span class="weather-pill-val" id="cardTemp">--</span>
               </div>
               <div class="weather-pill-row">
                 <span class="weather-pill-label">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"></path></svg>
                   <span>Humidity</span>
                 </span>
-                <span class="weather-pill-val" id="cardHumidity">60% RH</span>
+                <span class="weather-pill-val" id="cardHumidity">--</span>
               </div>
               <div class="weather-pill-row">
                 <span class="weather-pill-label">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"></path><path d="M16 14v6M8 14v6M12 16v6"></path></svg>
                   <span>Rain probability</span>
                 </span>
-                <span class="weather-pill-val" id="cardRain">10%</span>
+                <span class="weather-pill-val" id="cardRain">--</span>
               </div>
             </div>
           </div>
@@ -241,9 +241,9 @@
                 </svg>
               </div>
               <div class="card-subtext" style="font-weight:600;">Current Crop</div>
-              <div class="card-num-serif" id="cardCropName" style="font-size:24px; margin-top:4px;">Tomato</div>
+              <div class="card-num-serif" id="cardCropName" style="font-size:24px; margin-top:4px;">--</div>
             </div>
-            <div class="card-subtext" id="cardCropPlotMeta">Plot A-1 · Day 42 of 90</div>
+            <div class="card-subtext" id="cardCropPlotMeta">No crop data</div>
           </div>
 
           <!-- 3. Active Plots -->
@@ -277,7 +277,7 @@
             </div>
 
             <div class="soil-right">
-              <div class="card-num-serif" id="cardMoisture" style="color:var(--green); font-size:32px;">42.5%</div>
+              <div class="card-num-serif" id="cardMoisture" style="color:var(--green); font-size:32px;">--</div>
               <span class="status-pill success" id="moistureStatusLabel">Optimal</span>
               <div id="moistureGaugeFill" style="display:none;"></div>
             </div>
@@ -407,10 +407,10 @@
 
                 <div class="card-subtext" style="font-weight:600; margin-bottom:6px;">Measured field inputs</div>
                 <div class="insights-pill-grid" id="aiMeasuredSummary" aria-live="polite">
-                  <div class="insight-metric-pill"><span>Soil Moisture</span><span>42.5%</span></div>
-                  <div class="insight-metric-pill"><span>Temperature</span><span>28.0°C</span></div>
-                  <div class="insight-metric-pill"><span>Humidity</span><span>60%</span></div>
-                  <div class="insight-metric-pill"><span>Rain Prob</span><span>10%</span></div>
+                  <div class="insight-metric-pill"><span>Soil Moisture</span><span>--</span></div>
+                  <div class="insight-metric-pill"><span>Temperature</span><span>--</span></div>
+                  <div class="insight-metric-pill"><span>Humidity</span><span>--</span></div>
+                  <div class="insight-metric-pill"><span>Rain Prob</span><span>--</span></div>
                 </div>
 
                 <div class="insights-meta-row" id="aiMeasuredMeta">
@@ -424,10 +424,10 @@
                     Root-zone moisture and atmospheric demand do not require immediate water application.
                   </div>
                   <div class="confidence-progress-bar" id="quickMlProgress" role="progressbar" aria-label="Model prediction confidence" aria-valuemin="0" aria-valuemax="100">
-                    <div class="confidence-progress-fill" id="quickMlBar" style="width:97%;"></div>
+                    <div class="confidence-progress-fill" id="quickMlBar" style="width:0%;"></div>
                   </div>
                   <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-top:4px;">
-                    <span id="quickMlScore">Model Confidence 97%</span>
+                    <span id="quickMlScore">No prediction recorded</span>
                   </div>
                 </div>
               </div>
@@ -487,16 +487,16 @@
 
               <!-- Frosted Glass Overlay Panel -->
               <div class="frosted-plot-panel">
-                <div class="frosted-plot-title" id="aerialPlotTitle">Plot 1: Tomato (Roma)</div>
-                <div class="frosted-plot-dates" id="aerialPlotDates">Planted: 15 Sep 2026 &middot; Harvest: 20 Dec 2026</div>
+                <div class="frosted-plot-title" id="aerialPlotTitle">No plot selected</div>
+                <div class="frosted-plot-dates" id="aerialPlotDates">No planting date recorded</div>
 
                 <div class="frosted-health-row">
                   <div class="frosted-health-header">
                     <span>Crop health</span>
-                    <span id="aerialHealthVal">94%</span>
+                    <span id="aerialHealthVal">--</span>
                   </div>
                   <div class="frosted-health-track">
-                    <div class="frosted-health-fill" id="aerialHealthFill" style="width:94%;"></div>
+                    <div class="frosted-health-fill" id="aerialHealthFill" style="width:0%;"></div>
                   </div>
                 </div>
 
@@ -509,15 +509,15 @@
                 <div class="frosted-sensor-body" id="frostedSensorBody">
                   <div class="frosted-sensor-item">
                     <span>Temp</span>
-                    <strong id="frostedLogTemp">28.0°C</strong>
+                    <strong id="frostedLogTemp">--</strong>
                   </div>
                   <div class="frosted-sensor-item">
                     <span>Humidity</span>
-                    <strong id="frostedLogHum">60%</strong>
+                    <strong id="frostedLogHum">--</strong>
                   </div>
                   <div class="frosted-sensor-item">
                     <span>Moisture</span>
-                    <strong id="frostedLogMoist">42.5%</strong>
+                    <strong id="frostedLogMoist">--</strong>
                   </div>
                 </div>
               </div>
