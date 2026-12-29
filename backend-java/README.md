@@ -1,207 +1,209 @@
-# Smart Irrigation System
+<div align="center">
 
-A full-stack precision irrigation application built with Java 25, Maven,
-HTML, CSS, and JavaScript. It includes sensor monitoring, irrigation
-predictions, crop management, weather data, password reset by email,
-administration tools, a chatbot, and text-to-speech.
+# AgroPulse
 
-## Features
+### Smart irrigation insights for more informed growing
 
-- User registration, login, logout, roles, sessions, and password reset
-- Soil moisture, temperature, humidity, and rainfall sensor readings
-- Random Forest irrigation predictions with agronomic safety overrides
-- Logistic Regression, Random Forest, and vector-search model comparisons
-- Crop creation, listing, updating, and deletion
-- Live weather lookup using Open-Meteo
-- Protected admin statistics, users, and audit logs
-- Verified inbound telemetry webhooks
-- AI chat with a local Tamil/English fallback
-- Responsive PWA frontend with offline service-worker support
+An interactive precision-irrigation application for monitoring field conditions,
+exploring irrigation recommendations, and managing crop operations.
 
-## Technology
+[Open the live application](https://smart-irrigation-system-znj7.onrender.com)
+&nbsp; · &nbsp;
+[Health check](https://smart-irrigation-system-znj7.onrender.com/api/health)
 
-| Area | Technology |
-|---|---|
-| Backend | Java 25, JDK HTTP server |
-| Build | Maven |
-| Database | PostgreSQL/Supabase or embedded H2 |
-| Password security | BCrypt |
-| Machine learning | Logistic Regression, Random Forest, and vector search |
-| Frontend | HTML5, CSS3, vanilla JavaScript |
-| Email | Jakarta Mail/Angus Mail with SMTP |
-| Deployment | Render native Java |
+</div>
 
-## Project Structure
+> [!IMPORTANT]
+> The live Render deployment is currently being debugged. Some features may be
+> unavailable or behave unexpectedly while deployment issues are being resolved.
 
-```text
-smart-irrigation-system-java/
-|-- pom.xml
-|-- backend-java/
-|   |-- pom.xml
-|   |-- .env.example
-|   |-- public/                 Frontend pages, CSS, JavaScript, and PWA assets
-|   |-- src/main/java/com/smartirrigation/
-|   |   |-- App.java             Application entry point and routes
-|   |   |-- Database.java        PostgreSQL/H2 connection and schema setup
-|   |   |-- handlers/            REST API and static-file handlers
-|   |   |-- model/               Irrigation and vector models
-|   |   `-- util/                JSON, email, and NLP utilities
-|   `-- src/test/java/com/smartirrigation/
-`-- database/
-    `-- training_dataset.csv
-```
+## Contents
 
-## Prerequisites
+[Overview](#at-a-glance) · [Local setup](#get-started-locally) ·
+[Configuration](#configuration) · [Render](#deploy-to-render) ·
+[API](#api-overview) · [Machine learning](#machine-learning-notes) ·
+[Tests](#run-tests)
+
+## At a glance
+
+AgroPulse combines a Java REST API, a responsive web interface, and an
+irrigation decision-support model in one application. It brings sensor readings,
+crop records, weather information, and irrigation recommendations together in
+a single operational dashboard.
+
+### What you can do
+
+| Monitor | Decide | Manage |
+| --- | --- | --- |
+| Review soil moisture, temperature, humidity, rainfall, and sensor history. | Explore irrigation predictions and model information. | Maintain crop records, accounts, and administrative audit data. |
+| Check field and irrigation status. | Compare model outputs and use safety overrides as decision support. | Use password reset, telemetry webhooks, and the assistant tools. |
+
+Other features include weather lookups, a chatbot with a local Tamil/English
+fallback, text-to-speech, and installable PWA support.
+
+## Built with
+
+| Layer | Technologies |
+| --- | --- |
+| Application server | Java 25, JDK `HttpServer` |
+| Web client | HTML, CSS, vanilla JavaScript |
+| Persistence | PostgreSQL for shared deployments; embedded H2 for local development |
+| Machine learning | Random Forest, Logistic Regression, and vector similarity |
+| Authentication | Session-based authentication and BCrypt password hashing |
+| Email | Jakarta Mail / Angus Mail over SMTP |
+| Build and tests | Maven, JUnit 5 |
+| Hosting | Render Blueprint and Docker |
+
+## Get started locally
+
+### Requirements
 
 - JDK 25
 - Maven 3.9 or newer
-- Render or another Java 25 hosting platform for production deployment
-- A PostgreSQL/Supabase database for shared or production use
 
-Check the local tools:
+Verify your tools:
 
 ```powershell
 java -version
 mvn -version
 ```
 
-## Local Setup
+### Run the application
 
-### 1. Configure the environment
-
-Copy the example file in `backend-java/`:
+From the repository root in PowerShell:
 
 ```powershell
 cd backend-java
 Copy-Item .env.example .env
-```
-
-For a local run, the database can run in embedded H2 mode without database
-configuration. Configure `DB_URL`, `DB_USER`, and `DB_PASSWORD` when a
-PostgreSQL database is required. Do not commit `.env` or real credentials.
-
-Optional environment variables:
-
-| Variable | Purpose |
-|---|---|
-| `PORT` | HTTP server port; default is `5000` |
-| `FORCE_LOCAL_DB` | Force the embedded H2 database |
-| `REQUIRE_REMOTE_DB` | Prevent fallback to H2 when remote database access is required |
-| `LOCAL_DB_URL` | Override the local H2 JDBC URL |
-| `SMTP_HOST`, `SMTP_PORT` | SMTP server settings |
-| `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | SMTP credentials and sender |
-| `GEMINI_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY` | Optional AI provider API keys |
-| `WEBHOOK_SECRET` | HMAC secret for telemetry webhooks |
-| `ADMIN_SECRET_KEY` | Admin bootstrap secret |
-| `DEBUG_VECTORS` | Enable `/debug/vectors` |
-
-If SMTP or an AI provider is not configured, the application uses its built-in
-development/email fallback or local NLP chat engine.
-
-### 2. Run with Maven
-
-From the repository root:
-
-```powershell
-mvn -pl backend-java -am clean package
-mvn -pl backend-java -am exec:java -Dexec.mainClass="com.smartirrigation.App"
-```
-
-Alternatively, build and run the standalone JAR from `backend-java/`:
-
-```powershell
-cd backend-java
 mvn clean package
 java -jar target/smart-irrigation-backend.jar
 ```
 
-Open:
+Then open:
 
-- Application: http://localhost:5000/
-- Default frontend route: http://localhost:5000/index.html
+- **Application:** <http://localhost:5000/>
+- **Health check:** <http://localhost:5000/api/health>
 
-Set another port with `PORT`:
+The server reads the port from `PORT` and defaults to `5000`. To use another
+port in PowerShell:
 
 ```powershell
-$env:PORT="8081"
+$env:PORT = "8081"
 java -jar target/smart-irrigation-backend.jar
 ```
 
-## Render Deployment
+The local database can use embedded H2. Configure PostgreSQL values in `.env`
+when you want to use a shared database. Keep `.env` local and never commit real
+credentials.
 
-Use the repository-level `render.yaml` Blueprint:
+## Configuration
+
+Set values in `backend-java/.env` for local development or in the hosting
+provider's environment settings for deployment. Environment variables take
+precedence over local `.env` values.
+
+| Variable | Purpose |
+| --- | --- |
+| `PORT` | HTTP port; defaults to `5000`. Render provides this automatically. |
+| `DB_URL` | PostgreSQL JDBC URL. |
+| `DB_USER`, `DB_PASSWORD` | Database credentials when not embedded in `DB_URL`. |
+| `REQUIRE_REMOTE_DB` | Disable H2 fallback when the remote database is unavailable. |
+| `FORCE_LOCAL_DB` | Force embedded H2; useful for local work and tests. |
+| `LOCAL_DB_URL` | Optional H2 JDBC URL override. |
+| `TRUST_PROXY` | Trust forwarded client IP headers when behind a proxy. |
+| `SMTP_HOST`, `SMTP_PORT` | SMTP server and port for password-reset email. |
+| `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | SMTP login and sender configuration. |
+| `GEMINI_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY` | Optional AI provider credentials. |
+| `WEBHOOK_SECRET`, `WEBHOOK_FARM_USER` | Optional telemetry webhook verification and account configuration. |
+| `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Optional administrator account bootstrap settings. |
+| `ADMIN_SECRET_KEY` | Optional signup key for assigning the administrator role. |
+| `DEBUG_VECTORS` | Set to `true` to expose the vector-debug endpoint. |
+
+### Password reset email
+
+For Render, define the SMTP variables in the service's **Environment** settings;
+the application cannot use a developer's local `.env` file after deployment.
+For Gmail SMTP, use an App Password rather than your regular account password.
+Review the Render service logs for SMTP configuration or dispatch errors if an
+email does not arrive. Check the recipient's spam folder as well.
+
+Use unique administrator credentials in production; do not deploy sample
+credentials from `.env.example`.
+
+## Deploy to Render
+
+The repository-level [`render.yaml`](../render.yaml) Blueprint provisions a
+web service and managed PostgreSQL database. The web service is built from
+[`Dockerfile`](./Dockerfile) using Java 25.
 
 1. Push the repository to GitHub.
-2. In Render, choose **New > Blueprint** and select the repository.
-3. Review and apply `smart-irrigation-db` and `smart-irrigation-system`.
-4. Configure optional secrets in the Render service environment: SMTP,
-   AI-provider API keys, `WEBHOOK_SECRET`, and `ADMIN_*` values.
+2. In Render, choose **New → Blueprint** and connect the repository.
+3. Review the services defined by `render.yaml` and apply the Blueprint.
+4. Add optional production settings (such as SMTP, AI provider, and webhook
+   credentials) to the web service's environment.
+5. Wait for the deployment to finish, then open the live application.
 
-For password-reset email, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
-`SMTP_PASSWORD`, and optionally `SMTP_FROM` in the Render service's environment.
-The application reads these environment variables directly; local `.env` values
-are only a fallback for development.
+Render supplies `PORT`; the application listens on that port. The service uses
+`/api/health` for its health check and requires the managed PostgreSQL database
+when `REQUIRE_REMOTE_DB=true`.
 
-The service runs with `REQUIRE_REMOTE_DB=true`, so deployments require the
-managed PostgreSQL database to be reachable. Render's `PORT` variable is read
-automatically. `/api/health` is used as the service health check.
+## API overview
 
-## Database Behavior
+The API is served by the same application as the web client.
 
-- PostgreSQL is used when `DB_URL` is configured and reachable.
-- H2 is used as an embedded fallback for local development unless
-  `REQUIRE_REMOTE_DB=true`.
-- The embedded database is stored as `smart_irrigation_local.mv.db` relative
-  to the working directory.
-- The application initializes required tables and schema additions at startup.
+| Area | Routes |
+| --- | --- |
+| Health | `GET /api/health` |
+| Authentication | `/api/signup`, `/api/login`, `/api/logout`, `/api/auth/me` |
+| Password reset | `/api/auth/forgot-password/request`, `/api/auth/forgot-password/verify`, `/api/auth/forgot-password/reset` |
+| Sensors | `/api/sensors/latest`, `/api/sensors/history`, `/api/sensors/simulate` |
+| Irrigation | `/api/irrigation/predict`, `/toggle`, `/status`, `/history`, `/model`, `/vector-search` |
+| Crops | `/api/crops`, `/api/crops/{id}` |
+| Weather and assistant | `/api/weather`, `/api/chat`, `/api/tts` |
+| Administration | `/api/admin/users`, `/api/admin/stats`, `/api/admin/audit-logs` |
+| Telemetry integration | `/api/webhooks/telemetry` |
 
-To force H2 for tests or local work:
+Most data and action routes require authentication. Administrative routes require
+an administrator account; the telemetry endpoint verifies signed requests.
 
-```powershell
-$env:FORCE_LOCAL_DB="true"
-java -jar target/smart-irrigation-backend.jar
-```
+## Machine-learning notes
 
-## Tests
+The irrigation model is trained when the application starts. It generates
+10,000 synthetic, FAO-56-inspired samples, uses an 80/20 shuffled train/test
+split, and compares Logistic Regression, Random Forest, and vector similarity.
+Random Forest is the active prediction model, with moisture and rainfall safety
+overrides applied to its recommendations.
 
-Run all backend tests:
+The generated training data is exported under `database/` and `public/`.
+Recommendations are educational decision support; they are not a substitute
+for agronomic expertise, field measurements, or local calibration.
+
+## Run tests
+
+From the repository root:
 
 ```powershell
 mvn -pl backend-java test
 ```
 
-## Main API Routes
+## Project layout
 
-| Route | Purpose |
-|---|---|
-| `/api/signup`, `/api/login`, `/api/logout` | Authentication |
-| `/api/auth/me` | Current authenticated user |
-| `/api/auth/forgot-password/*` | Request and verify password-reset OTP |
-| `/api/sensors/latest`, `/api/sensors/history` | Sensor data |
-| `/api/sensors/simulate` | Generate a simulated sensor reading |
-| `/api/irrigation/predict` | Predict irrigation state |
-| `/api/irrigation/toggle`, `/api/irrigation/status` | Manual irrigation control |
-| `/api/irrigation/history`, `/api/irrigation/model` | Irrigation logs and model details |
-| `/api/irrigation/vector-search` | Vector-similarity lookup |
-| `/api/crops`, `/api/crops/{id}` | Crop collection and item operations |
-| `/api/weather` | Live weather lookup |
-| `/api/chat`, `/api/tts` | Chat assistant and speech output |
-| `/api/admin/users`, `/api/admin/stats`, `/api/admin/audit-logs` | Admin operations |
-| `/api/webhooks/telemetry` | HMAC-verified telemetry webhook |
-
-Most data and action endpoints require authentication. Admin endpoints require
-an admin role.
-
-## Machine Learning
-
-The irrigation model is trained at startup:
-
-- Generates 10,000 synthetic, FAO-56-inspired samples
-- Uses an 80/20 shuffled training/test split
-- Compares Logistic Regression, Random Forest, and vector search
-- Uses the Random Forest as the active model
-- Applies moisture and rainfall safety limits to predictions
-- Exports a training dataset to `database/` and `public/`
-
-The model is an educational decision-support system and does not replace
-validated agronomy or field calibration.
+```text
+smart-irrigation-system-java/
+├── pom.xml
+├── render.yaml
+├── database/
+│   └── training_dataset.csv
+└── backend-java/
+    ├── Dockerfile
+    ├── pom.xml
+    ├── public/                 Web pages, styles, scripts, and PWA assets
+    └── src/
+        ├── main/java/com/smartirrigation/
+        │   ├── App.java        Application entry point and HTTP routes
+        │   ├── Database.java   PostgreSQL/H2 setup and schema initialization
+        │   ├── handlers/       API and static-file handlers
+        │   ├── model/          Irrigation and vector models
+        │   └── util/           Email, JSON, and language utilities
+        └── test/java/          Unit and model tests
+```
