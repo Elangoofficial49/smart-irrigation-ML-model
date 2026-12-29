@@ -324,6 +324,7 @@ public class AuthHandler extends BaseHandler {
 
         try (Connection conn = Database.connect()) {
             boolean userExists = false;
+            boolean emailDeliveryFailed = false;
             try (PreparedStatement ps = conn.prepareStatement("SELECT id FROM users WHERE email = ?")) {
                 ps.setString(1, email);
                 try (ResultSet rs = ps.executeQuery()) {
@@ -351,14 +352,20 @@ public class AuthHandler extends BaseHandler {
 
                 EmailService.EmailResult emailResult = EmailService.sendOtpEmail(email, otpCode);
                 if (!emailResult.success) {
+                    emailDeliveryFailed = true;
                     System.err.println("[Auth] Password reset email was not delivered: " + emailResult.message);
                 }
             } else {
                 System.out.println("[Auth] Password reset request skipped: no matching account.");
             }
 
-            sendJson(exchange, 200, Json.obj()
-                    .put("message", "If an account exists for that address, a verification code may be sent. Check your inbox and spam folder.")
+            int responseStatus = emailDeliveryFailed ? 502 : 200;
+            String responseMessage = emailDeliveryFailed
+                    ? "We couldn't send the verification code right now. Please try again later."
+                    : "If an account exists for that address, a verification code may be sent. Check your inbox and spam folder.";
+            sendJson(exchange, responseStatus, Json.obj()
+                    .put("message", responseMessage)
+                    .put("error", responseMessage)
                     .put("email", maskEmail(email))
                     .build());
 
