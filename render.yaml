@@ -7,12 +7,15 @@ databases:
 services:
   - type: web
     name: smart-irrigation-system
-    runtime: docker
-    dockerfilePath: ./backend-java/Dockerfile
-    dockerContext: ./backend-java
+    runtime: java
+    rootDir: backend-java
+    buildCommand: mvn -DskipTests clean package
+    startCommand: java -jar target/smart-irrigation-backend.jar
     healthCheckPath: /api/health
     plan: free
     envVars:
+      - key: JAVA_VERSION
+        value: "25"
       - key: DB_URL
         fromDatabase:
           name: smart-irrigation-db

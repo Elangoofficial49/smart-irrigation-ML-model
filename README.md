@@ -11,7 +11,6 @@ administration, chatbot, and text-to-speech features.
 
 - JDK 25
 - Maven 3.9 or newer
-- Docker and Docker Compose (optional)
 
 ### Run locally
 
@@ -31,26 +30,15 @@ when no remote PostgreSQL database is configured.
 mvn -pl backend-java test
 ```
 
-### Run with Docker Compose
-
-Configure `DB_URL`, `DB_USER`, and `DB_PASSWORD` in `backend-java/.env`, then:
-
-```powershell
-cd backend-java
-docker compose up --build
-```
-
-Open http://localhost:8080/.
-
 ## Documentation
 
 See [backend-java/README.md](backend-java/README.md) for complete setup,
-configuration, API, database, Docker, and machine-learning details.
+configuration, API, database, and machine-learning details.
 
 ## Deploy to Render
 
-The repository includes a Render Blueprint at `render.yaml`. It creates the
-Java Docker web service and a managed PostgreSQL database.
+The repository includes a Render Blueprint at `render.yaml`. It creates a
+native Java web service and a managed PostgreSQL database.
 
 1. Push this repository to GitHub.
 2. In Render, select **New > Blueprint** and connect the repository.

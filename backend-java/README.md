@@ -29,7 +29,7 @@ administration tools, a chatbot, and text-to-speech.
 | Machine learning | Logistic Regression, Random Forest, and vector search |
 | Frontend | HTML5, CSS3, vanilla JavaScript |
 | Email | Jakarta Mail/Angus Mail with SMTP |
-| Deployment | Docker, Docker Compose, and Nginx |
+| Deployment | Render native Java |
 
 ## Project Structure
 
@@ -38,8 +38,6 @@ smart-irrigation-system-java/
 |-- pom.xml
 |-- backend-java/
 |   |-- pom.xml
-|   |-- Dockerfile
-|   |-- docker-compose.yml
 |   |-- .env.example
 |   |-- public/                 Frontend pages, CSS, JavaScript, and PWA assets
 |   |-- src/main/java/com/smartirrigation/
@@ -57,7 +55,7 @@ smart-irrigation-system-java/
 
 - JDK 25
 - Maven 3.9 or newer
-- Docker and Docker Compose for container deployment
+- Render or another Java 25 hosting platform for production deployment
 - A PostgreSQL/Supabase database for shared or production use
 
 Check the local tools:
@@ -65,7 +63,6 @@ Check the local tools:
 ```powershell
 java -version
 mvn -version
-docker --version
 ```
 
 ## Local Setup
@@ -76,7 +73,7 @@ Copy the example file in `backend-java/`:
 
 ```powershell
 cd backend-java
-Copy-Item .env.example 
+Copy-Item .env.example .env
 ```
 
 For a local run, the database can run in embedded H2 mode without database
@@ -128,35 +125,6 @@ Set another port with `PORT`:
 ```powershell
 $env:PORT="8081"
 java -jar target/smart-irrigation-backend.jar
-```
-
-## Docker Deployment
-
-The Compose configuration starts two Java backend containers and an Nginx
-load balancer on port `8080`.
-
-In `backend-java/.env`, set:
-
-```text
-DB_URL=jdbc:postgresql://host:5432/database
-DB_USER=database_user
-DB_PASSWORD=database_password
-```
-
-Then start the stack:
-
-```powershell
-cd backend-java
-docker compose up --build
-```
-
-Open http://localhost:8080/. Nginx uses client-IP affinity because some
-application sessions are process-local.
-
-Stop the stack:
-
-```powershell
-docker compose down
 ```
 
 ## Render Deployment
