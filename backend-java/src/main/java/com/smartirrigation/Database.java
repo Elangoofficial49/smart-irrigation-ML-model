@@ -4,6 +4,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.net.URI;
+import java.net.URLDecoder;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -26,9 +28,9 @@ public class Database {
             .ignoreIfMissing()
             .load();
 
-    private static final String REMOTE_URL = dotenv.get("DB_URL");
-    private static final String REMOTE_USER = dotenv.get("DB_USER");
-    private static final String REMOTE_PASSWORD = dotenv.get("DB_PASSWORD");
+    private static final String REMOTE_URL = jdbcUrl(configValueStatic("DB_URL"));
+    private static final String REMOTE_USER = remoteUser();
+    private static final String REMOTE_PASSWORD = remotePassword();
     private static final boolean REQUIRE_REMOTE_DB = Boolean.parseBoolean(
             System.getenv().getOrDefault("REQUIRE_REMOTE_DB", "false"));
 
@@ -69,6 +71,56 @@ public class Database {
             return DriverManager.getConnection(localUrl(), LOCAL_USER, LOCAL_PASSWORD);
         }
     } 
+
+    private static String configValueStatic(String name) {
+        String env = System.getenv(name);
+        if (env != null && !env.isBlank()) return env.trim();
+        String fileValue = dotenv.get(name);
+        return fileValue == null || fileValue.isBlank() ? null : fileValue.trim();
+    }
+
+    private static String jdbcUrl(String url) {
+        if (url == null || url.isBlank()) return null;
+        if (url.startsWith("jdbc:")) return url;
+        if (url.startsWith("postgres://") || url.startsWith("postgresql://")) {
+            int schemeSeparator = url.indexOf("://");
+            String remainder = url.substring(schemeSeparator + 3);
+            int userInfoEnd = remainder.indexOf('@');
+            if (userInfoEnd >= 0) remainder = remainder.substring(userInfoEnd + 1);
+            return "jdbc:postgresql://" + remainder;
+        }
+        return url;
+    }
+
+    private static String remoteUser() {
+        String configured = configValueStatic("DB_USER");
+        if (configured != null) return configured;
+        return uriUserInfoValue(configValueStatic("DB_URL"), true);
+    }
+
+    private static String remotePassword() {
+        String configured = configValueStatic("DB_PASSWORD");
+        if (configured != null) return configured;
+        return uriUserInfoValue(configValueStatic("DB_URL"), false);
+    }
+
+    private static String uriUserInfoValue(String url, boolean user) {
+        if (url == null || url.isBlank()) return null;
+        try {
+            String uriValue = url;
+            if (uriValue.startsWith("jdbc:")) uriValue = uriValue.substring("jdbc:".length());
+            URI uri = URI.create(uriValue);
+            String info = uri.getRawUserInfo();
+            if (info == null) return null;
+            int separator = info.indexOf(':');
+            String value = user
+                    ? (separator >= 0 ? info.substring(0, separator) : info)
+                    : (separator >= 0 ? info.substring(separator + 1) : null);
+            return value == null ? null : URLDecoder.decode(value, StandardCharsets.UTF_8);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
 
     /** Tests and CI set this so model startup never opens the configured remote database. */
     private static boolean forceLocalDb() {

@@ -159,6 +159,20 @@ Stop the stack:
 docker compose down
 ```
 
+## Render Deployment
+
+Use the repository-level `render.yaml` Blueprint:
+
+1. Push the repository to GitHub.
+2. In Render, choose **New > Blueprint** and select the repository.
+3. Review and apply `smart-irrigation-db` and `smart-irrigation-system`.
+4. Configure optional secrets in the Render service environment: SMTP,
+   AI-provider API keys, `WEBHOOK_SECRET`, and `ADMIN_*` values.
+
+The service runs with `REQUIRE_REMOTE_DB=true`, so deployments require the
+managed PostgreSQL database to be reachable. Render's `PORT` variable is read
+automatically. `/api/health` is used as the service health check.
+
 ## Database Behavior
 
 - PostgreSQL is used when `DB_URL` is configured and reachable.

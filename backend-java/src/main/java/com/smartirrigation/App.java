@@ -48,6 +48,14 @@ public class App {
         ChatHandler chat = new ChatHandler();
         TtsHandler tts = new TtsHandler();
 
+        // ---- Render health check ----
+        server.createContext("/api/health", exchange -> {
+            exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+            exchange.sendResponseHeaders(200, "{\"status\":\"ok\"}".getBytes().length);
+            exchange.getResponseBody().write("{\"status\":\"ok\"}".getBytes());
+            exchange.getResponseBody().close();
+        });
+
         // ---- Auth ----
         server.createContext("/api/signup", auth.signup());
         server.createContext("/api/login", auth.login());

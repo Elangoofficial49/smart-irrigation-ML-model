@@ -1,0 +1,23 @@
+databases:
+  - name: smart-irrigation-db
+    databaseName: smart_irrigation
+    user: smart_irrigation
+    plan: free
+
+services:
+  - type: web
+    name: smart-irrigation-system
+    runtime: docker
+    dockerfilePath: ./backend-java/Dockerfile
+    dockerContext: ./backend-java
+    healthCheckPath: /api/health
+    plan: free
+    envVars:
+      - key: DB_URL
+        fromDatabase:
+          name: smart-irrigation-db
+          property: connectionString
+      - key: REQUIRE_REMOTE_DB
+        value: "true"
+      - key: TRUST_PROXY
+        value: "true"

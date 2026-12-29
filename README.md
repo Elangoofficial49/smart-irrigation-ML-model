@@ -46,3 +46,18 @@ Open http://localhost:8080/.
 
 See [backend-java/README.md](backend-java/README.md) for complete setup,
 configuration, API, database, Docker, and machine-learning details.
+
+## Deploy to Render
+
+The repository includes a Render Blueprint at `render.yaml`. It creates the
+Java Docker web service and a managed PostgreSQL database.
+
+1. Push this repository to GitHub.
+2. In Render, select **New > Blueprint** and connect the repository.
+3. Apply the blueprint. Render provides `DB_URL` from the PostgreSQL service.
+4. Wait for the first deployment, then open the generated `*.onrender.com` URL.
+5. Add an optional Render environment variable `RENDER_EXTERNAL_URL` only when
+   integrating a service that needs to know the public application URL.
+
+Render supplies `PORT`; the application listens on it automatically. The
+health endpoint is `GET /api/health`.
