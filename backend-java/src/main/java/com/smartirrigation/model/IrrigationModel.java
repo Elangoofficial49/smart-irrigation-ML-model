@@ -35,7 +35,7 @@ public class IrrigationModel {
             new RandomForestModel(RF_TREES, RF_MAX_DEPTH, RF_MIN_SAMPLES_LEAF, RF_MTRY, SEED);
     private final VectorSearchModel vectorModel = new VectorSearchModel(15);
 
-    private Classifier active;
+    private volatile Classifier active;
     private ModelMetrics baselineMetrics;
     private ModelMetrics forestMetrics;
     private ModelMetrics vectorMetrics;
@@ -50,15 +50,16 @@ public class IrrigationModel {
         trainSize = train.size();
         testSize = test.size();
 
-        TrainingData.exportCsv(new java.io.File("../database/training_dataset.csv"), train, test);
-        TrainingData.exportCsv(new java.io.File("public/training_dataset.csv"), train, test);
-
         baselineMetrics = fitAndEvaluate(baseline, train, test);
         vectorMetrics = fitAndEvaluate(vectorModel, train, test);
         forestMetrics = fitAndEvaluate(forest, train, test);
         active = forest;
 
         printReport(data, train, test);
+    }
+
+    public boolean isReady() {
+        return active != null;
     }
 
     private static ModelMetrics fitAndEvaluate(Classifier classifier, TrainingData train, TrainingData test) {

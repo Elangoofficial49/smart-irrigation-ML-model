@@ -4,7 +4,7 @@
  * and background revalidation.
  */
 
-const CACHE_NAME = "agropulse-enterprise-v8";
+const CACHE_NAME = "agropulse-enterprise-v10";
 
 // 1. Install without prefetching pages or assets
 self.addEventListener("install", (event) => {
@@ -43,20 +43,30 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // App Shell & Static Assets: Network-First with Offline Cache Fallback
+  // Return cached app pages and assets immediately when available, then refresh them in background.
   event.respondWith(
-    fetch(req)
-      .then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200) {
-          const resClone = networkResponse.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, resClone));
+    (async () => {
+      const cachedResponse = await caches.match(req);
+      const networkResponse = fetch(req).then(async (response) => {
+        if (response && response.status === 200) {
+          const cache = await caches.open(CACHE_NAME);
+          await cache.put(req, response.clone());
         }
-        return networkResponse;
-      })
-      .catch(async () => {
-        const cachedResponse = await caches.match(req);
-        if (cachedResponse) return cachedResponse;
-        if (req.mode === "navigate") return caches.match("/404.html");
-      })
+        return response;
+      });
+      if (cachedResponse) {
+        networkResponse.catch(() => {});
+        return cachedResponse;
+      }
+      try {
+        return await networkResponse;
+      } catch (_) {
+        if (req.mode === "navigate") {
+          const notFound = await caches.match("/404.html");
+          if (notFound) return notFound;
+        }
+        return new Response("Offline", { status: 503, statusText: "Service Unavailable" });
+      }
+    })()
   );
 });

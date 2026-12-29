@@ -9,11 +9,6 @@
 (function () {
   "use strict";
 
-  // Require authentication
-  if (typeof AgroPulse !== "undefined" && AgroPulse.requireAuth) {
-    AgroPulse.requireAuth();
-  }
-
   const FARM_CAPACITY_ACRES = 20.0;
   const PAGE_SIZE = 10;
 
@@ -32,7 +27,8 @@
   let cropModal, cropForm, cropIdInput, cropNameInput, cropVarietyInput, fieldPlotInput, areaAcresInput, plantingDateInput, growthStageInput, irrigationStatusInput, cropNotesInput, formError, saveSubmitBtn, cancelModalBtn, closeModalBtn;
   let prioritySummaryEl, telemetryBreakdownEl, areaDistListEl;
 
-  function init() {
+  async function init() {
+    if (AgroPulse.requireAuth && !(await AgroPulse.requireAuth())) return;
     // 1. Initialize Shell
     if (typeof AgroPulse !== "undefined" && AgroPulse.initShell) {
       AgroPulse.initShell(

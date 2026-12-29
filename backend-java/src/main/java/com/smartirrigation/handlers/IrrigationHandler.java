@@ -46,6 +46,10 @@ public class IrrigationHandler extends BaseHandler {
             sendJson(exchange, 401, Json.obj().put("error", "Not authenticated").build());
             return;
         }
+        if (!model.isReady()) {
+            sendJson(exchange, 503, Json.obj().put("error", "Irrigation model is warming up").build());
+            return;
+        }
         sendJson(exchange, 200, model.modelInfoJson());
     }
 
@@ -55,6 +59,10 @@ public class IrrigationHandler extends BaseHandler {
         String user = currentUser(exchange);
         if (user == null) {
             sendJson(exchange, 401, Json.obj().put("error", "Not authenticated").build());
+            return;
+        }
+        if (!model.isReady()) {
+            sendJson(exchange, 503, Json.obj().put("error", "Irrigation model is warming up").build());
             return;
         }
 

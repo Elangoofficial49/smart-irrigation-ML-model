@@ -10,6 +10,8 @@
   // Global Namespace
   const AgroPulse = window.AgroPulse || {};
   window.AgroPulse = AgroPulse;
+  let authCheckPromise = null;
+  let validatedAuthToken = null;
 
   // Authentication Helpers
   AgroPulse.getToken = function () {
@@ -21,21 +23,28 @@
   };
 
   AgroPulse.requireAuth = function () {
-    if (!AgroPulse.getToken()) {
+    const token = AgroPulse.getToken();
+    if (!token) {
       window.location.replace("404.html");
       return Promise.resolve(false);
     }
-    document.documentElement.style.visibility = "hidden";
-    return AgroPulse.apiFetch("/api/auth/me").then(() => {
-      document.documentElement.style.visibility = "";
+    if (validatedAuthToken === token) return Promise.resolve(true);
+    if (authCheckPromise) return authCheckPromise;
+    authCheckPromise = AgroPulse.apiFetch("/api/auth/me").then((me) => {
+      validatedAuthToken = token;
+      localStorage.setItem("role", me && me.is_admin ? "admin" : "operator");
       return true;
     }).catch(() => {
       localStorage.removeItem("token");
       localStorage.removeItem("username");
       localStorage.removeItem("role");
+      validatedAuthToken = null;
       window.location.replace("404.html");
       return false;
+    }).finally(() => {
+      authCheckPromise = null;
     });
+    return authCheckPromise;
   };
 
   AgroPulse.logout = async function () {
@@ -295,7 +304,6 @@
 
   // Shell Initializer (Renders or Enhances Sidebar and Header)
   AgroPulse.initShell = function (currentPageId, pageTitle, pageSubtitle) {
-    AgroPulse.requireAuth();
     const shell = document.querySelector(".dashboard-shell");
     if (!shell) return;
 

@@ -10,10 +10,6 @@
 (function () {
   "use strict";
 
-  if (typeof AgroPulse !== "undefined" && AgroPulse.requireAuth) {
-    AgroPulse.requireAuth();
-  }
-
   let latestStatus = null;
   let latestSensor = null;
   let allLogs = [];
@@ -26,7 +22,8 @@
   let btnTurnOn, btnTurnOff, manualFeedbackText;
   let logTableBody, logEmptyState, logFilterSelect, exportLogBtn;
 
-  function init() {
+  async function init() {
+    if (AgroPulse.requireAuth && !(await AgroPulse.requireAuth())) return;
     if (typeof AgroPulse !== "undefined" && AgroPulse.initShell) {
       AgroPulse.initShell(
         "irrigation",
@@ -154,7 +151,7 @@
       if (latestStatus && latestStatus.confidence != null) {
         metricConfidence.textContent = AgroPulse.formatConfidence(latestStatus.confidence);
       } else {
-        metricConfidence.textContent = "96.2 %";
+        metricConfidence.textContent = "--";
       }
     }
 

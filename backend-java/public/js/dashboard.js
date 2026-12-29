@@ -504,9 +504,9 @@ function setChartLimit(limit) {
 /**
  * Fetch Sensor Telemetry History
  */
-async function refreshTelemetryHistory() {
+async function refreshTelemetryHistory(historyRequest = apiFetch(`/api/sensors/history?limit=${currentChartLimit}`)) {
   try {
-    const history = await apiFetch(`/api/sensors/history?limit=${currentChartLimit}`);
+    const history = await historyRequest;
     cachedHistoryRecords = Array.isArray(history) ? history : [];
     renderChartFromCache();
   } catch (e) {
@@ -688,9 +688,16 @@ function updateSelectedCropView(index) {
 async function loadDashboard() {
   initHeaderAndDate();
 
+  // Start all initial reads together; the live backend may take time to wake from idle.
+  const sensorRequest = apiFetch("/api/sensors/latest");
+  const telemetryHistoryRequest = apiFetch(`/api/sensors/history?limit=${currentChartLimit}`);
+  const irrigationStatusRequest = apiFetch("/api/irrigation/status");
+  const irrigationHistoryRequest = apiFetch("/api/irrigation/history");
+  const cropsRequest = apiFetch("/api/crops");
+
   // 1. Fetch Latest Sensor Data
   try {
-    const sensor = await apiFetch("/api/sensors/latest");
+    const sensor = await sensorRequest;
     latestSensorData = sensor;
 
     const mEl = document.getElementById("cardMoisture");
@@ -802,7 +809,7 @@ async function loadDashboard() {
       if (moistureNote) moistureNote.textContent = "No recorded sensor value";
     }
 
-    await refreshTelemetryHistory();
+    await refreshTelemetryHistory(telemetryHistoryRequest);
   } catch (e) {
     console.warn("Sensor request failed:", e);
     initChart([], [], []);
@@ -810,7 +817,7 @@ async function loadDashboard() {
 
   // 2. Fetch Irrigation Status
   try {
-    const status = await apiFetch("/api/irrigation/status");
+    const status = await irrigationStatusRequest;
     const isON = status.status === "ON";
 
     const card = document.getElementById("cardIrrigation");
@@ -860,7 +867,7 @@ async function loadDashboard() {
 
   // 3. Fetch Irrigation History
   try {
-    const history = await apiFetch("/api/irrigation/history");
+    const history = await irrigationHistoryRequest;
     cachedIrrigationHistory = Array.isArray(history) ? history : [];
     renderActivityTimeline(cachedIrrigationHistory);
     renderWaterUsage(cachedIrrigationHistory);
@@ -870,7 +877,7 @@ async function loadDashboard() {
 
   // 4. Fetch Registered Crop Plots
   try {
-    const cropsRes = await apiFetch("/api/crops");
+    const cropsRes = await cropsRequest;
     const crops = Array.isArray(cropsRes) ? cropsRes : (cropsRes.crops || []);
     renderCropPlots(crops);
   } catch (e) {
@@ -1020,8 +1027,8 @@ async function togglePump() {
 })();
 
 // Document Ready Initialization
-document.addEventListener("DOMContentLoaded", () => {
-  if (typeof requireAuth === "function") requireAuth();
+document.addEventListener("DOMContentLoaded", async () => {
+  if (typeof requireAuth === "function" && !(await requireAuth())) return;
   if (typeof initLayout === "function") initLayout("dashboard");
 
   setupUserDropdown();

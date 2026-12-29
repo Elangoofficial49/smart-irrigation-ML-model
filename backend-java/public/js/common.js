@@ -7,6 +7,8 @@ const API_BASE = (window.location.protocol.startsWith("http") && !window.locatio
   : "https://smart-irrigation-system-znj7.onrender.com";
 
 let activeNetworkRequests = 0;
+let authCheckPromise = null;
+let validatedAuthToken = null;
 
 function getToken() {
   return localStorage.getItem("token");
@@ -30,19 +32,26 @@ function clearSession() {
 
 /** Redirects 1-to-1 to login.html if user is not authenticated */
 function requireAuth() {
-  if (!getToken()) {
+  const token = getToken();
+  if (!token) {
     window.location.replace("404.html");
     return Promise.resolve(false);
   }
-  document.documentElement.style.visibility = "hidden";
-  return apiFetch("/api/auth/me").then(() => {
-    document.documentElement.style.visibility = "";
+  if (validatedAuthToken === token) return Promise.resolve(true);
+  if (authCheckPromise) return authCheckPromise;
+  authCheckPromise = apiFetch("/api/auth/me").then((me) => {
+    validatedAuthToken = token;
+    localStorage.setItem("role", me && me.is_admin ? "admin" : "operator");
     return true;
   }).catch(() => {
     clearSession();
+    validatedAuthToken = null;
     window.location.replace("404.html");
     return false;
+  }).finally(() => {
+    authCheckPromise = null;
   });
+  return authCheckPromise;
 }
 
 /** Top Network Loading Progress Bar */
@@ -235,6 +244,8 @@ async function checkAndDisplayAdminNav() {
   // Avoid starting a second identical request during its layout initialization.
   if (document.querySelector('.nav-item[data-page="admin"]')?.classList.contains("active")) return;
 
+  if (authCheckPromise) await authCheckPromise;
+
   let role = localStorage.getItem("role");
   if (role === null) {
     try {
@@ -288,7 +299,7 @@ function setupNetworkStatusMonitor() {
     if (!navigator.onLine) {
       banner.style.display = "flex";
       banner.style.background = "#B7791F";
-      banner.innerHTML = '<i class="fa-solid fa-wifi"></i> <span><strong>Network Offline:</strong> Waiting for connection. Displaying cached farm telemetry.</span> <a href="network.html" style="color:#fff; text-decoration:underline; margin-left:6px;">Diagnostics</a>';
+      banner.innerHTML = '<i class="fa-solid fa-wifi"></i> <span><strong>Network Offline:</strong> Waiting for connection. Live farm data is unavailable.</span> <a href="network.html" style="color:#fff; text-decoration:underline; margin-left:6px;">Diagnostics</a>';
     } else {
       if (banner.style.display === "flex") {
         banner.style.background = "#21834A";

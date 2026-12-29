@@ -129,29 +129,6 @@ public final class TrainingData {
         return new TrainingData[]{new TrainingData(trX, trY), new TrainingData(teX, teY)};
     }
 
-    public static void exportCsv(java.io.File file, TrainingData train, TrainingData test) {
-        try {
-            if (file.getParentFile() != null) file.getParentFile().mkdirs();
-            try (java.io.PrintWriter out = new java.io.PrintWriter(file, java.nio.charset.StandardCharsets.UTF_8)) {
-                out.println("id,split,soil_moisture,temperature,humidity,rainfall_prob,et_stress,drought_flag,label_irrigate");
-                int id = 1;
-                for (int i = 0; i < train.size(); i++) {
-                    double[] row = train.x[i];
-                    out.printf(java.util.Locale.ROOT, "%d,train,%.2f,%.2f,%.2f,%.2f,%.4f,%.0f,%d%n",
-                            id++, row[0], row[1], row[2], row[3], row[4], row[5], train.y[i]);
-                }
-                for (int i = 0; i < test.size(); i++) {
-                    double[] row = test.x[i];
-                    out.printf(java.util.Locale.ROOT, "%d,test,%.2f,%.2f,%.2f,%.2f,%.4f,%.0f,%d%n",
-                            id++, row[0], row[1], row[2], row[3], row[4], row[5], test.y[i]);
-                }
-            }
-            System.out.println("[TrainingData] Exported 10,000 dataset samples to: " + file.getAbsolutePath());
-        } catch (java.io.IOException e) {
-            System.err.println("[TrainingData] Failed to export CSV: " + e.getMessage());
-        }
-    }
-
     private static double clamp(double v, double min, double max) {
         return Math.max(min, Math.min(max, v));
     }

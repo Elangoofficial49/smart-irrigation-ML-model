@@ -31,7 +31,6 @@ public class App {
         Database.init();
 
         IrrigationModel model = new IrrigationModel();
-        model.train();
         VectorDatabase vectorDatabase = model.getVectorDatabase();
 
         HttpServer server = HttpServer.create(new InetSocketAddress(PORT), 0);
@@ -110,6 +109,17 @@ public class App {
         server.createContext("/", new StaticFileHandler("public"));
 
         server.start();
+        Thread modelTraining = new Thread(() -> {
+            try {
+                model.train();
+            } catch (RuntimeException e) {
+                System.err.println("[IrrigationModel] Background training failed: " + e.getMessage());
+                e.printStackTrace(System.err);
+            }
+        }, "irrigation-model-training");
+        modelTraining.setDaemon(true);
+        modelTraining.setPriority(Thread.MIN_PRIORITY);
+        modelTraining.start();
         System.out.println("=================================================");
         System.out.println(" Smart Irrigation System backend running");
         System.out.println(" Open: http://localhost:" + PORT + "/");

@@ -11,6 +11,7 @@
   <link rel="shortcut icon" href="favicon.ico" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
   <link rel="stylesheet" href="css/style.css?v=6" />
+  <script defer src="js/loading.js"></script>
   <style>
     .admin-badge {
       display: inline-flex;
@@ -240,31 +241,22 @@
   <script src="js/common.js"></script>
   <script src="js/ai-assistant.js"></script>
   <script>
-    requireAuth();
-    initLayout("admin");
-
-    async function verifyAdminAccess() {
-      try {
-        const me = await apiFetch("/api/auth/me");
-        if (!me.is_admin) {
-          showToast("Access denied: Administrative privileges required.", "error");
-          setTimeout(() => {
-            window.location.replace("dashboard.html");
-          }, 1200);
-          return false;
-        }
-        const roleBadge = document.getElementById("userRoleBadge");
-        if (roleBadge) roleBadge.textContent = "Administrator";
-        return true;
-      } catch (err) {
-        showToast("Session expired or authentication failed.", "error");
-        setTimeout(() => window.location.replace("login.html"), 1000);
+    function verifyAdminAccess() {
+      const allowed = localStorage.getItem("role") === "admin";
+      if (!allowed) {
+        showToast("Access denied: Administrative privileges required.", "error");
+        setTimeout(() => window.location.replace("dashboard.html"), 1200);
         return false;
       }
+      const roleBadge = document.getElementById("userRoleBadge");
+      if (roleBadge) roleBadge.textContent = "Administrator";
+      return true;
     }
 
     async function loadAdminData() {
-      const allowed = await verifyAdminAccess();
+      if (!(await requireAuth())) return;
+      initLayout("admin");
+      const allowed = verifyAdminAccess();
       if (!allowed) return;
 
       const refreshBtn = document.getElementById("refreshBtn");
@@ -274,16 +266,17 @@
       }
 
       try {
-        // Load stats
-        const stats = await apiFetch("/api/admin/stats");
+        const [stats, logs, users] = await Promise.all([
+          apiFetch("/api/admin/stats"),
+          apiFetch("/api/admin/audit-logs?limit=50"),
+          apiFetch("/api/admin/users")
+        ]);
         document.getElementById("statAuditEvents").textContent = stats.total_audit_events || 0;
         document.getElementById("statUsers").textContent = stats.total_users || 0;
         document.getElementById("statCrops").textContent = stats.total_crops || 0;
         document.getElementById("statTelemetry").textContent = stats.total_sensor_readings || 0;
         document.getElementById("userCountBadge").textContent = (stats.total_users || 0) + " users";
 
-        // Load audit logs
-        const logs = await apiFetch("/api/admin/audit-logs?limit=50");
         const auditBody = document.getElementById("auditTableBody");
         const auditEmpty = document.getElementById("auditEmpty");
         auditBody.innerHTML = "";
@@ -307,8 +300,6 @@
           });
         }
 
-        // Load users
-        const users = await apiFetch("/api/admin/users");
         const usersBody = document.getElementById("usersTableBody");
         usersBody.innerHTML = "";
         if (Array.isArray(users)) {
