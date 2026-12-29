@@ -137,6 +137,11 @@ Use the repository-level `render.yaml` Blueprint:
 4. Configure optional secrets in the Render service environment: SMTP,
    AI-provider API keys, `WEBHOOK_SECRET`, and `ADMIN_*` values.
 
+For password-reset email, set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
+`SMTP_PASSWORD`, and optionally `SMTP_FROM` in the Render service's environment.
+The application reads these environment variables directly; local `.env` values
+are only a fallback for development.
+
 The service runs with `REQUIRE_REMOTE_DB=true`, so deployments require the
 managed PostgreSQL database to be reachable. Render's `PORT` variable is read
 automatically. `/api/health` is used as the service health check.

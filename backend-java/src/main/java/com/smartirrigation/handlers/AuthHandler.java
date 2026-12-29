@@ -349,12 +349,12 @@ public class AuthHandler extends BaseHandler {
 
                 EmailService.EmailResult emailResult = EmailService.sendOtpEmail(email, otpCode);
                 if (!emailResult.success) {
-                    System.err.println("[Auth] Password reset email was not delivered");
+                    System.err.println("[Auth] Password reset email was not delivered: " + emailResult.message);
                 }
             }
 
             sendJson(exchange, 200, Json.obj()
-                    .put("message", "If an account exists for that address, a verification code has been sent.")
+                    .put("message", "If an account exists for that address, a verification code may be sent. Check your inbox and spam folder.")
                     .put("email", maskEmail(email))
                     .build());
 

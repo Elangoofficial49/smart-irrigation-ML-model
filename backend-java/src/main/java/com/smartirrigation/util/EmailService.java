@@ -33,7 +33,7 @@ public class EmailService {
 
     /**
      * Attempts to send a 6-digit OTP verification email to the user's registered email address.
-     * Dynamically reads current .env so changes take effect without server restart.
+     * Reads deployment environment variables first, then local .env values.
      */
     public static EmailResult sendOtpEmail(String recipientEmail, String otpCode) {
         Dotenv dotenv = Dotenv.configure()
@@ -41,11 +41,13 @@ public class EmailService {
                 .ignoreIfMissing()
                 .load();
 
-        String host = dotenv.get("SMTP_HOST");
-        String port = dotenv.get("SMTP_PORT", "587");
-        String user = dotenv.get("SMTP_USER");
-        String password = dotenv.get("SMTP_PASSWORD");
-        String from = dotenv.get("SMTP_FROM", (user != null && !user.isBlank()) ? user : "noreply@smartirrigation.com");
+        String host = configValue("SMTP_HOST", null, dotenv);
+        String port = configValue("SMTP_PORT", "587", dotenv);
+        String user = configValue("SMTP_USER", null, dotenv);
+        String password = configValue("SMTP_PASSWORD", null, dotenv);
+        String from = configValue("SMTP_FROM",
+                (user != null && !user.isBlank()) ? user : "noreply@smartirrigation.com",
+                dotenv);
 
         // Clean up from address if it contains angle brackets
         if (from != null && from.contains("<") && from.contains(">")) {
@@ -105,11 +107,18 @@ public class EmailService {
         } catch (MessagingException | UnsupportedEncodingException e) {
             String errorMsg = e.getMessage();
             System.err.println("[EmailService] SMTP Dispatch Failed: " + errorMsg);
-            System.out.println("==================================================================");
-            System.out.println("[FALLBACK OTP] For " + recipientEmail + ": " + otpCode);
-            System.out.println("==================================================================");
-            return new EmailResult(false, false, "SMTP delivery failed (" + errorMsg + "). Check your SMTP credentials in .env.");
+            return new EmailResult(false, false, "SMTP delivery failed (" + errorMsg + "). Check your SMTP configuration.");
         }
+    }
+
+    static String configValue(String name, String defaultValue, Dotenv dotenv) {
+        return configuredValue(System.getenv(name), dotenv.get(name), defaultValue);
+    }
+
+    static String configuredValue(String environmentValue, String dotenvValue, String defaultValue) {
+        if (environmentValue != null && !environmentValue.isBlank()) return environmentValue.trim();
+        if (dotenvValue != null && !dotenvValue.isBlank()) return dotenvValue.trim();
+        return defaultValue;
     }
 
     private static String buildOtpHtmlEmail(String otpCode) {
