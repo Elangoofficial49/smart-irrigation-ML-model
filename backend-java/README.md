@@ -160,7 +160,7 @@ The API is served by the same application as the web client.
 | Authentication | `/api/signup`, `/api/login`, `/api/logout`, `/api/auth/me` |
 | Password reset | `/api/auth/forgot-password/request`, `/api/auth/forgot-password/verify`, `/api/auth/forgot-password/reset` |
 | Sensors | `/api/sensors/latest`, `/api/sensors/history`, `/api/sensors/simulate` |
-| Irrigation | `/api/irrigation/predict`, `/toggle`, `/status`, `/history`, `/model`, `/vector-search` |
+| Irrigation | `/api/irrigation/predict`, `/toggle`, `/status`, `/history`, `/model` |
 | Crops | `/api/crops`, `/api/crops/{id}` |
 | Weather and assistant | `/api/weather`, `/api/chat`, `/api/tts` |
 | Administration | `/api/admin/users`, `/api/admin/stats`, `/api/admin/audit-logs` |
